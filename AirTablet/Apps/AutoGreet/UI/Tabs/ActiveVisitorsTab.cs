@@ -5,7 +5,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace AutoGreet.UI.Tabs;
 
-internal sealed class ActiveVisitorsTab
+internal sealed class ActiveVisitorsTab : IDisposable
 {
     private readonly Configuration config;
     private readonly VenueService venues;
@@ -13,6 +13,12 @@ internal sealed class ActiveVisitorsTab
     private readonly QueueService queue;
     private readonly DetectionService detection;
     private readonly PersistenceService persistence;
+    private readonly VenueFileDialog dialogs = new();
+    private bool exportJson;
+    private string exportStatus = string.Empty;
+
+    public void PumpDialogs() => dialogs.Pump();
+    public void Dispose() => dialogs.Dispose();
 
     public ActiveVisitorsTab(Configuration config, VenueService venues, VisitorService visitors, QueueService queue, DetectionService detection, PersistenceService persistence)
     {
@@ -34,6 +40,7 @@ internal sealed class ActiveVisitorsTab
 
         var venue = venues.ActiveVenue;
         var session = venue.Session;
+        DrawNightlyExport(venue);
         var activeVisitors = session.NightlyVisitors
             .Where(v => v.Present && (config.ShowBlacklistedInActiveVisitors || !venue.Blacklist.Contains(v.Key.ToString())))
             .OrderBy(v => v.Key.Name, StringComparer.OrdinalIgnoreCase)
@@ -92,6 +99,39 @@ internal sealed class ActiveVisitorsTab
 
             ImGui.EndTable();
         }
+    }
+
+    private void DrawNightlyExport(VenueProfile venue)
+    {
+        ImGui.BeginDisabled(dialogs.IsOpen);
+        ImGui.SetNextItemWidth(AirTablet.UI.TabletAppTheme.Px(90f));
+        var format = exportJson ? 1 : 0;
+        if (ImGui.Combo("##nightly-export-format", ref format, "CSV\0JSON\0"))
+            exportJson = format == 1;
+        ImGui.SameLine();
+        if (ImGui.Button("Export Nightly Visitors"))
+        {
+            try
+            {
+                var contents = NightlyVisitorExport.Serialize(venue, exportJson);
+                var extension = exportJson ? "json" : "csv";
+                var name = $"{venue.Name}-visitors-{venue.Session.StartedUtc.LocalDateTime:yyyyMMdd-HHmmss}";
+                dialogs.Pick(true, name, path =>
+                {
+                    try
+                    {
+                        File.WriteAllText(path, contents);
+                        exportStatus = $"Exported nightly visitors to {path}.";
+                    }
+                    catch (Exception ex) { exportStatus = "Export failed: " + ex.Message; }
+                }, error => exportStatus = "Export failed: " + error, extension, "Export AutoGreet nightly visitors");
+            }
+            catch (Exception ex) { exportStatus = "Export failed: " + ex.Message; }
+        }
+        ImGui.EndDisabled();
+        UiHelpers.TooltipOnHover("Export everyone recorded in this session, including visitors who have left. Reset Session starts a new nightly list.");
+        if (!string.IsNullOrWhiteSpace(exportStatus)) ImGui.TextWrapped(exportStatus);
+        ImGui.Spacing();
     }
 
     private void DrawPausedMonitorVisitors()

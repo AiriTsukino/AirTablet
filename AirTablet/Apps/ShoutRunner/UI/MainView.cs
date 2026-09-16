@@ -855,7 +855,7 @@ internal sealed class MainView
             TextMutedWrapped("After a run finishes, ShoutRunner waits for the selected interval and starts the same venue profile again. Stop the active run at any time to cancel the sequence.");
             if (!Profile.AutoModeEnabled) ImGui.BeginDisabled();
             var autoDelay = Profile.AutoModeDelayMinutes;
-            if (ImGui.SliderInt("Time between runs", ref autoDelay, 20, 60, "%d min"))
+            if (ImGui.SliderInt("Time between runs", ref autoDelay, 20, 180, "%d min"))
             {
                 Profile.AutoModeDelayMinutes = autoDelay;
                 persistence.SaveProfile(Profile);

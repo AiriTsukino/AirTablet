@@ -258,6 +258,7 @@ internal sealed class Plugin : IDisposable
         }
         windowSystem.RemoveAllWindows();
         settingsWindow.Dispose();
+        mainWindow.Dispose();
         queue.Dispose();
         pendingEmotes.Dispose();
         greetings.Dispose();

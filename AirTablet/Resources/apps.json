@@ -2,7 +2,7 @@
   {
     "id": "AutoGreet",
     "name": "AutoGreet",
-    "version": "1.1.0.0",
+    "version": "1.1.0.1",
     "tagline": "Welcome and track venue guests",
     "iconUrl": "Resources/Apps/AutoGreet/AGLogo.png"
   },
@@ -51,7 +51,7 @@
   {
     "id": "ShoutRunner",
     "name": "ShoutRunner",
-    "version": "1.0.43.0",
+    "version": "1.1.0.1",
     "tagline": "Automated venue shout routes",
     "iconUrl": "Resources/Apps/ShoutRunner/SRLogo.png"
   },

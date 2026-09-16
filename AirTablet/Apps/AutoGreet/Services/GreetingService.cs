@@ -36,6 +36,7 @@ public sealed class GreetingService : IDisposable
             return PickVipMacro(venue, profile, key);
 
         var selectedId = venue.GetActiveMacroId(category);
+        if (selectedId == Guid.Empty) return null;
         var selected = selectedId == Guid.Empty
             ? null
             : profile.Macros.FirstOrDefault(m => m.Enabled && m.Category == category && m.Id == selectedId);

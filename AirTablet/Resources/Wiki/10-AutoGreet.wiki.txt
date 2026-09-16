@@ -18,12 +18,16 @@
 The venue contains visitor history, VIPs, blacklist, regions, and plot safety. The greeting profile supplies the active macros for that venue.
 ## Auto-greet
 When enabled, eligible detected visitors can be queued automatically according to the venue and region rules.
+For VIP-only greetings, set First-Time and Returning to None on Main and select the desired VIP greeting. None disables that regular greeting category and remains selected after greetings and reloads.
 ## Reset Session
 Clears the current session's visitor/queue state while keeping lifetime visitor history and saved configuration.
 ## Manual Scan
 Refreshes visible visitors immediately. It is useful for testing after changing a region or venue.
 
 The Greets lists let you greet now, mark greeted, return someone to Ungreeted, or skip them. Visitors contains the currently detected people and quick actions. Queue shows waiting/running entries, and Log records command validation and delivery problems.
+
+## Export nightly visitors
+On Visitors, choose CSV or JSON and click Export Nightly Visitors. The Windows/Linux save dialog lets you choose where to save the file. The export includes everyone recorded in the current venue session, including those who have left, with names, worlds, timestamps, and greeting status. It captures the list when you click Export. Reset Session clears this nightly list, so export before resetting.
 
 # Greeting macros
 ## Supported targeting

@@ -461,7 +461,7 @@ internal sealed class MainTab
         {
             var activeId = venue.GetActiveMacroId(category);
             var macros = venues.GetGreetingProfileForVenue(venue).Macros.Where(m => m.Enabled && m.Category == category).ToList();
-            if (activeId == Guid.Empty || macros.All(m => m.Id != activeId))
+            if (activeId != Guid.Empty && macros.All(m => m.Id != activeId))
                 venue.SetActiveMacroId(category, macros.FirstOrDefault()?.Id ?? Guid.Empty);
         }
 

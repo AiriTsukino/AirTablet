@@ -2133,7 +2133,7 @@ internal sealed class RunService : IDisposable
                 : state.StartingWorld;
             state.AutoModeRunLimit = Math.Clamp(state.AutoModeRunLimit, 1, 20);
             state.AutoModeCompletedRuns = Math.Max(0, state.AutoModeCompletedRuns);
-            state.AutoModeDelayMinutes = Math.Clamp(state.AutoModeDelayMinutes, 20, 60);
+            state.AutoModeDelayMinutes = Math.Clamp(state.AutoModeDelayMinutes, 20, 180);
             if (state.ReturnHomeAfterRun)
             {
                 state.PostRunDestination = PostRunDestination.HomeWorld;
@@ -3024,7 +3024,7 @@ internal sealed class RunService : IDisposable
         if (shouldRepeat)
         {
             state.Phase = RunPhase.WaitingForRestart;
-            state.NextRunUtc = DateTime.UtcNow.AddMinutes(Math.Clamp(state.AutoModeDelayMinutes, 20, 60));
+            state.NextRunUtc = DateTime.UtcNow.AddMinutes(Math.Clamp(state.AutoModeDelayMinutes, 20, 180));
             state.Status = $"{completionStatus} Waiting {state.AutoModeDelayMinutes} minutes before the next run.";
         }
         else

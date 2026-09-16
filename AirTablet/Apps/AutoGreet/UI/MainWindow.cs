@@ -8,7 +8,7 @@ using Dalamud.Bindings.ImGui;
 
 namespace AutoGreet.UI;
 
-public sealed class MainWindow : Window
+public sealed class MainWindow : Window, IDisposable
 {
     private readonly Configuration config;
     private readonly PersistenceService persistence;
@@ -61,6 +61,7 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
+        activeVisitorsTab.PumpDialogs();
         if (selectLogTabNextDraw)
         {
             selectedTab = MainWindowTab.Log;
@@ -132,6 +133,12 @@ public sealed class MainWindow : Window
             }
         }
         ImGui.EndChild();
+    }
+
+    public void Dispose()
+    {
+        logs.LogAdded -= SelectLogTab;
+        activeVisitorsTab.Dispose();
     }
 
     private void SelectLogTab()

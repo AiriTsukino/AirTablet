@@ -7,6 +7,13 @@
 #
 # Entries are shown newest-first in Settings > What's New.
 
+[2026-09-16] AutoGreet v1.1.0.1
+- Fixed none options on active greetings not persisting
+- Added export visitor list option to check nightly visitors for things like giveaway attendance.
+
+[2026-09-16] ShoutRunner v1.1.0.1
+- Added longer timer options for time between runs up to 180 minutes now instead of 60.
+
 [2026-09-09] WardrobeManager v1.1.0.5
 - Updated to support new glamourer/penumbra changes.
 

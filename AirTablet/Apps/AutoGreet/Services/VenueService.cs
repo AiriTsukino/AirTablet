@@ -380,7 +380,8 @@ public sealed class VenueService
             .Where(m => m.Enabled && m.Category == category)
             .ToList();
         var activeId = venue.GetActiveMacroId(category);
-        if (activeId != Guid.Empty && enabledMacros.Any(m => m.Id == activeId))
+        // Empty is the user's explicit None selection, including VIP-only setups.
+        if (activeId == Guid.Empty || enabledMacros.Any(m => m.Id == activeId))
             return;
 
         venue.SetActiveMacroId(category, enabledMacros.FirstOrDefault()?.Id ?? Guid.Empty);

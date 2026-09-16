@@ -137,7 +137,7 @@ internal sealed class VenueProfile
         InitialRetryDelaySeconds = Math.Clamp(InitialRetryDelaySeconds, 1, 120);
         RetryDelayIncreaseSeconds = Math.Clamp(RetryDelayIncreaseSeconds, 0, 120);
         MaximumTravelAttempts = Math.Clamp(MaximumTravelAttempts, 1, 20);
-        AutoModeDelayMinutes = Math.Clamp(AutoModeDelayMinutes, 20, 60);
+        AutoModeDelayMinutes = Math.Clamp(AutoModeDelayMinutes, 20, 180);
         AutoModeRunCount = Math.Clamp(AutoModeRunCount, 1, 20);
         if (ReturnHomeAfterRun)
         {

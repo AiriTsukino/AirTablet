@@ -55,6 +55,8 @@ Accounts with a One-Time Password (OTP/2FA) can also register one Security Token
 - Chosen World: travel to the selected world after the route.
 
 # Pausing, stopping, and recovery
+Auto mode supports a time between runs of 20 to 180 minutes.
+
 - Pause preserves the route and records total paused time for the final report.
 - Resume continues from the saved stop.
 - Stop requires confirmation and clears the active route.

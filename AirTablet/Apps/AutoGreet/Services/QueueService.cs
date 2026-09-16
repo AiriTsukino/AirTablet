@@ -306,7 +306,17 @@ public sealed class QueueService : IDisposable
                         : greetings.PickMacro(entry.Visitor);
 
                     if (macro is null)
+                    {
+                        // A category can be set to None after this visitor was queued.
+                        // Treat that deliberate disable as cancellation, not a broken macro.
+                        var category = greetings.GetCategory(entry.Visitor);
+                        if (entry.MacroOverrideId == Guid.Empty
+                            && category is GreetingCategory.FirstTime or GreetingCategory.Returning
+                            && venue.GetActiveMacroId(category) == Guid.Empty)
+                            throw new OperationCanceledException("Greeting category is set to None.", token);
+
                         throw new InvalidOperationException("No enabled macro for visitor.");
+                    }
 
                     var hasTell = greetings.MacroHasTell(macro);
                     var markVisitorGreeted = !isCustomRegionMacro;

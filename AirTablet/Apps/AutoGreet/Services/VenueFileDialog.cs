@@ -25,14 +25,16 @@ internal sealed class VenueFileDialog : IDisposable
         }
     }
 
-    public void Pick(bool save, string name, Action<string> selected, Action<string> failed)
+    public void Pick(bool save, string name, Action<string> selected, Action<string> failed,
+        string extension = "json", string? title = null)
     {
+        title ??= save ? "Export AutoGreet venue profile" : "Import AutoGreet venue profile";
         lock (gate) { if (disposed || IsOpen) return; IsOpen = true; }
         var thread = new Thread(() =>
         {
             string? path = null;
             string? error = null;
-            try { path = OperatingSystem.IsWindows() ? Windows(save, name) : Linux(save, name); }
+            try { path = OperatingSystem.IsWindows() ? Windows(save, name, extension, title) : Linux(save, name, extension, title); }
             catch (Exception ex) { error = ex.Message; }
             lock (gate)
             {
@@ -46,28 +48,27 @@ internal sealed class VenueFileDialog : IDisposable
         thread.Start();
     }
 
-    private static string FileName(string name)
+    private static string FileName(string name, string extension)
     {
         foreach (var invalid in Path.GetInvalidFileNameChars()) name = name.Replace(invalid, '-');
-        return (string.IsNullOrWhiteSpace(name) ? "AutoGreet-venue" : name) + ".json";
+        return (string.IsNullOrWhiteSpace(name) ? "AutoGreet-venue" : name) + "." + extension;
     }
 
-    private static string? Windows(bool save, string name)
+    private static string? Windows(bool save, string name, string extension, string title)
     {
         using FileDialog dialog = save
-            ? new SaveFileDialog { FileName = FileName(name), AddExtension = true, DefaultExt = "json", OverwritePrompt = true }
+            ? new SaveFileDialog { FileName = FileName(name, extension), AddExtension = true, DefaultExt = extension, OverwritePrompt = true }
             : new OpenFileDialog { CheckFileExists = true, Multiselect = false };
-        dialog.Title = save ? "Export AutoGreet venue profile" : "Import AutoGreet venue profile";
-        dialog.Filter = "AutoGreet venue profiles (*.json)|*.json|All files (*.*)|*.*";
+        dialog.Title = title;
+        dialog.Filter = $"{extension.ToUpperInvariant()} files (*.{extension})|*.{extension}|All files (*.*)|*.*";
         dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         dialog.CheckPathExists = true;
         dialog.RestoreDirectory = true;
         return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
     }
 
-    private static string? Linux(bool save, string name)
+    private static string? Linux(bool save, string name, string extension, string title)
     {
-        var title = save ? "Export AutoGreet venue profile" : "Import AutoGreet venue profile";
         foreach (var program in new[] { "zenity", "kdialog" })
         {
             var start = new ProcessStartInfo(program)
@@ -75,10 +76,10 @@ internal sealed class VenueFileDialog : IDisposable
                 UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            var initial = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), save ? FileName(name) : string.Empty);
+            var initial = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), save ? FileName(name, extension) : string.Empty);
             var args = program == "zenity"
-                ? new List<string> { "--file-selection", $"--title={title}", "--file-filter=JSON profiles | *.json", $"--filename={initial}" }
-                : new List<string> { save ? "--getsavefilename" : "--getopenfilename", initial, "JSON profiles (*.json)", "--title", title };
+                ? new List<string> { "--file-selection", $"--title={title}", $"--file-filter={extension.ToUpperInvariant()} files | *.{extension}", $"--filename={initial}" }
+                : new List<string> { save ? "--getsavefilename" : "--getopenfilename", initial, $"{extension.ToUpperInvariant()} files (*.{extension})", "--title", title };
             if (program == "zenity" && save) args.AddRange(["--save", "--confirm-overwrite"]);
             foreach (var argument in args) start.ArgumentList.Add(argument);
             Process? process;
