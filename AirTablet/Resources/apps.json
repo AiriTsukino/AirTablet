@@ -37,7 +37,7 @@
   {
     "id": "ShiftKeeper",
     "name": "ShiftKeeper",
-    "version": "1.0.18.0",
+    "version": "1.1.0.1",
     "tagline": "Staff, shifts, and payroll",
     "iconUrl": "Resources/Apps/ShiftKeeper/SKLogo.png"
   },

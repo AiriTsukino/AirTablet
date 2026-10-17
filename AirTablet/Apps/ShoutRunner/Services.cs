@@ -1465,12 +1465,13 @@ internal sealed unsafe class TravelService
                 characterIndex = index;
                 Trace(
                     $"Matched saved character at visible list position {characterIndex} " +
-                    $"(internal entry index {candidate->Index}, selected list position {lobby->SelectedCharacterIndex}): " +
+                    $"(internal entry index {candidate->Index}, selected list position {unchecked((byte)lobby->DisplayedCharacterIndex)}): " +
                     $"{candidate->NameString}@{candidate->HomeWorldNameString}.");
                 return true;
             }
 
-            var selectedIndex = lobby->SelectedCharacterIndex;
+            // The renamed field is signed; preserve the old unsigned index interpretation, including sentinels.
+            var selectedIndex = unchecked((byte)lobby->DisplayedCharacterIndex);
             var entry = lobby->LobbyData.GetCharacterEntryFromServer(selectedIndex, lobby->SelectedCharacterContentId);
             if (entry is not null &&
                 entry->NameString.Equals(runCharacterName, StringComparison.OrdinalIgnoreCase) &&
@@ -1490,7 +1491,7 @@ internal sealed unsafe class TravelService
             return false;
         if (lobby is null)
             return false;
-        characterIndex = lobby->SelectedCharacterIndex;
+        characterIndex = unchecked((byte)lobby->DisplayedCharacterIndex);
         return true;
     }
 
@@ -1860,7 +1861,7 @@ internal sealed unsafe class TravelService
             return "AgentLobby unavailable";
         var entries = lobby->LobbyData.CharaSelectEntries;
         if (entries.Count == 0)
-            return $"no lobby entries; selectedIndex={lobby->SelectedCharacterIndex}, selectedContentId={lobby->SelectedCharacterContentId}";
+            return $"no lobby entries; selectedIndex={unchecked((byte)lobby->DisplayedCharacterIndex)}, selectedContentId={lobby->SelectedCharacterContentId}";
         var values = new List<string>();
         for (var index = 0; index < entries.Count; index++)
         {

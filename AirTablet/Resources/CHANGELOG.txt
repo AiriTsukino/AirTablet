@@ -7,6 +7,9 @@
 #
 # Entries are shown newest-first in Settings > What's New.
 
+[2026-10-17] ShiftKeeper v1.1.0.1
+- Added sort filters and column sorting to shift keeper staff roster.
+
 [2026-09-16] AutoGreet v1.1.0.1
 - Fixed none options on active greetings not persisting
 - Added export visitor list option to check nightly visitors for things like giveaway attendance.

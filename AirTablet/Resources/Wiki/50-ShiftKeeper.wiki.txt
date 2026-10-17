@@ -13,6 +13,11 @@
 # Staff List
 Permanent roster entries store character name, home world, job role, assigned shift, pay format/rate, attendance behavior, and staff notes. Accurate Name and World values improve tells and target matching.
 
+## Live roster sorting and filters
+Click Staff or Role to toggle alphabetical order. Click Status to put visible or not-visible staff first, Worked or Pay Due to toggle highest/lowest first, and Paid to put paid or unpaid staff first. Tonight and Actions do not sort. Role A–Z is the initial order.
+
+The Filters dropdown on the right of the live roster legend can show selected roles, visible/not-visible staff, and paid/unpaid staff. Multiple roles can be selected, and visibility and payment filters can be combined with them. Clear all filters restores the full enabled roster while keeping the selected sort order. Filters clear when switching venue profiles.
+
 # Shifts and payable time
 ## Worked time
 ShiftKeeper tracks the actual recorded duration for the staff member.

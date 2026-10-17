@@ -25,6 +25,10 @@ public sealed class MainWindow : Window
     private Guid pendingDeleteStaffId;
     private bool openDeleteStaffPopup;
     private bool openResetNightPopup;
+    private Guid rosterVenueId;
+    private readonly HashSet<string> rosterRoles = new(StringComparer.OrdinalIgnoreCase);
+    private bool? rosterVisible;
+    private bool? rosterPaid;
 
     public MainWindow(Configuration config, PersistenceService persistence, TradePaymentService tradePayments, TargetingService targeting, FileDialogService dialogs, Action<StaffMember> openTell, Action openSettings)
         : base("ShiftKeeper Dashboard###ShiftKeeperMainWindow", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoFocusOnAppearing)
@@ -178,16 +182,36 @@ public sealed class MainWindow : Window
 
     private void DrawDashboard(VenueProfile venue)
     {
+        if (rosterVenueId != venue.Id)
+        {
+            rosterVenueId = venue.Id;
+            ClearRosterFilters();
+        }
+
         ImGui.BeginChild("dashboard-scroll", Vector2.Zero, false);
+        var headerStart = ImGui.GetCursorPosX();
+        var headerWidth = ImGui.GetContentRegionAvail().X;
+        ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled("Live staff roster");
         ImGui.SameLine();
         ImGui.TextDisabled("• Green: present   • Gold: crash grace   • Gray: away/off");
+        var filterWidth = AirTablet.UI.TabletAppTheme.Px(130f);
+        ImGui.SameLine(MathF.Max(ImGui.GetCursorPosX(), headerStart + headerWidth - filterWidth), 0f);
+        DrawRosterFilters(venue, filterWidth);
         ImGui.Spacing();
 
-        var activeStaff = venue.Staff.Where(x => x.Enabled).OrderBy(x => x.Role).ThenBy(x => x.Name).ToList();
+        var activeStaff = venue.Staff.Where(x => x.Enabled).Where(member =>
+        {
+            var record = venue.CurrentNight.GetOrCreate(member.Id);
+            return (rosterRoles.Count == 0 || rosterRoles.Contains(member.DisplayRole))
+                && (rosterVisible is null || record.IsVisible == rosterVisible)
+                && (rosterPaid is null || record.Paid == rosterPaid);
+        }).ToList();
         if (activeStaff.Count == 0)
         {
-            ImGui.TextWrapped("No staff have been added to this venue yet. Open Settings to add someone manually or from your current target.");
+            ImGui.TextWrapped(venue.Staff.Any(x => x.Enabled)
+                ? "No staff match the selected filters. Use Filters to change or clear them."
+                : "No staff have been added to this venue yet. Open Settings to add someone manually or from your current target.");
             ImGui.EndChild();
             return;
         }
@@ -232,18 +256,20 @@ public sealed class MainWindow : Window
             | ImGuiTableFlags.RowBg
             | ImGuiTableFlags.SizingStretchProp
             | ImGuiTableFlags.ScrollY
+            | ImGuiTableFlags.Sortable
             | ImGuiTableFlags.NoSavedSettings;
         if (ImGui.BeginTable("staff-dashboard-table", 8, flags, AirTablet.UI.TabletAppTheme.Px(new Vector2(-1, -1))))
         {
-            ImGui.TableSetupColumn("Tonight", ImGuiTableColumnFlags.WidthFixed, tonightWidth);
+            ImGui.TableSetupColumn("Tonight", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, tonightWidth);
             ImGui.TableSetupColumn("Staff", ImGuiTableColumnFlags.WidthStretch, 1f);
-            ImGui.TableSetupColumn("Role", ImGuiTableColumnFlags.WidthFixed, roleWidth);
-            ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, statusWidth);
-            ImGui.TableSetupColumn("Worked", ImGuiTableColumnFlags.WidthFixed, workedWidth);
-            ImGui.TableSetupColumn("Pay Due", ImGuiTableColumnFlags.WidthFixed, payWidth);
-            ImGui.TableSetupColumn("Paid", ImGuiTableColumnFlags.WidthFixed, paidWidth);
-            ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed, actionsWidth);
+            ImGui.TableSetupColumn("Role", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort, roleWidth + ImGui.GetFontSize());
+            ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, statusWidth + ImGui.GetFontSize());
+            ImGui.TableSetupColumn("Worked", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, workedWidth + ImGui.GetFontSize());
+            ImGui.TableSetupColumn("Pay Due", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, payWidth + ImGui.GetFontSize());
+            ImGui.TableSetupColumn("Paid", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, paidWidth + ImGui.GetFontSize());
+            ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, actionsWidth);
             ImGui.TableHeadersRow();
+            SortRoster(activeStaff, venue);
 
             foreach (var member in activeStaff)
             {
@@ -311,6 +337,91 @@ public sealed class MainWindow : Window
             ImGui.EndTable();
         }
         ImGui.EndChild();
+    }
+
+    private void ClearRosterFilters()
+    {
+        rosterRoles.Clear();
+        rosterVisible = null;
+        rosterPaid = null;
+    }
+
+    private void DrawRosterFilters(VenueProfile venue, float width)
+    {
+        var filterCount = (rosterRoles.Count > 0 ? 1 : 0)
+            + (rosterVisible.HasValue ? 1 : 0) + (rosterPaid.HasValue ? 1 : 0);
+        ImGui.SetNextItemWidth(width);
+        if (!ImGui.BeginCombo("##roster-filters", filterCount == 0 ? "Filters" : $"Filters ({filterCount})", ImGuiComboFlags.PopupAlignLeft)) return;
+
+        if (ImGui.Button("Clear all filters")) ClearRosterFilters();
+        ImGui.Separator();
+        ImGui.TextDisabled("Roles (select multiple)");
+        if (ImGui.Selectable("All roles", rosterRoles.Count == 0, ImGuiSelectableFlags.DontClosePopups)) rosterRoles.Clear();
+        foreach (var role in venue.Staff.Where(x => x.Enabled).Select(x => x.DisplayRole)
+                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        {
+            var selected = rosterRoles.Contains(role);
+            if (ImGui.Checkbox($"{role}##roster-role", ref selected))
+            {
+                if (selected) rosterRoles.Add(role);
+                else rosterRoles.Remove(role);
+            }
+        }
+        ImGui.Separator();
+        DrawRosterStateFilter("Visibility", "All visibility", "Visible", "Not visible", ref rosterVisible);
+        DrawRosterStateFilter("Payment", "All payment states", "Paid", "Not paid", ref rosterPaid);
+        ImGui.EndCombo();
+    }
+
+    private static void DrawRosterStateFilter(string label, string allLabel, string trueLabel, string falseLabel, ref bool? value)
+    {
+        ImGui.SetNextItemWidth(AirTablet.UI.TabletAppTheme.Px(180f));
+        if (!ImGui.BeginCombo(label, value is null ? allLabel : value.Value ? trueLabel : falseLabel)) return;
+        if (ImGui.Selectable(allLabel, value is null)) value = null;
+        if (ImGui.Selectable(trueLabel, value == true)) value = true;
+        if (ImGui.Selectable(falseLabel, value == false)) value = false;
+        ImGui.EndCombo();
+    }
+
+    private unsafe void SortRoster(List<StaffMember> staff, VenueProfile venue)
+    {
+        var specs = ImGui.TableGetSortSpecs();
+        var column = specs.SpecsCount > 0 ? specs.Specs[0].ColumnIndex : 2;
+        var descending = specs.SpecsCount > 0 && specs.Specs[0].SortDirection == ImGuiSortDirection.Descending;
+        // Reapply every frame: worked time, presence, and payment can change without a header click.
+        IOrderedEnumerable<StaffMember> ordered;
+        switch (column)
+        {
+            case 1:
+                ordered = descending ? staff.OrderByDescending(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                    : staff.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase);
+                break;
+            case 3:
+                ordered = descending ? staff.OrderByDescending(x => venue.CurrentNight.GetOrCreate(x.Id).IsVisible)
+                    : staff.OrderBy(x => venue.CurrentNight.GetOrCreate(x.Id).IsVisible);
+                break;
+            case 4:
+                ordered = descending ? staff.OrderByDescending(x => venue.CurrentNight.GetOrCreate(x.Id).AccruedSeconds)
+                    : staff.OrderBy(x => venue.CurrentNight.GetOrCreate(x.Id).AccruedSeconds);
+                break;
+            case 5:
+                ordered = descending ? staff.OrderByDescending(x => CalculateDue(x, venue))
+                    : staff.OrderBy(x => CalculateDue(x, venue));
+                break;
+            case 6:
+                ordered = descending ? staff.OrderByDescending(x => venue.CurrentNight.GetOrCreate(x.Id).Paid)
+                    : staff.OrderBy(x => venue.CurrentNight.GetOrCreate(x.Id).Paid);
+                break;
+            default:
+                ordered = descending ? staff.OrderByDescending(x => x.DisplayRole, StringComparer.OrdinalIgnoreCase)
+                    : staff.OrderBy(x => x.DisplayRole, StringComparer.OrdinalIgnoreCase);
+                break;
+        }
+        var sorted = ordered.ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.World, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Id).ToList();
+        staff.Clear();
+        staff.AddRange(sorted);
+        specs.SpecsDirty = false;
     }
 
     private static void DrawPresenceStatus(StaffMember member, NightlyStaffRecord record, VenueProfile venue)
