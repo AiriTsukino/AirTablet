@@ -475,7 +475,7 @@ internal sealed unsafe class TravelService
             returningHomeViaAetheryte = false;
             queuedDataCenterWorld = string.Empty;
             queuedDataCenterName = string.Empty;
-            if (!current.DataCenter.Equals(target.DataCenter, StringComparison.OrdinalIgnoreCase) &&
+            if (!WorldCatalog.CanWorldVisit(current, target) &&
                 home is not null &&
                 current.DataCenter.Equals(home.DataCenter, StringComparison.OrdinalIgnoreCase) &&
                 !current.Name.Equals(home.Name, StringComparison.OrdinalIgnoreCase))
@@ -502,7 +502,7 @@ internal sealed unsafe class TravelService
                 ? $"Data-center request queued: {current.Name} -> {target.Name} ({target.DataCenter}); returning through the Aetheryte to home world {home!.Name} first."
                 : $"World request started: {CurrentWorld} -> {requestedWorld} ({requestedDataCenter}); character={runCharacterName}@{runCharacterHomeWorld}.");
 
-            if (current.DataCenter.Equals(target.DataCenter, StringComparison.OrdinalIgnoreCase))
+            if (WorldCatalog.CanWorldVisit(current, target))
             {
                 if (GetReadyAddon("WorldTravelSelect") is not null)
                     Trace($"Detected an already-open World Visit menu while resuming travel to {requestedWorld}; continuing from destination selection.");
@@ -537,6 +537,10 @@ internal sealed unsafe class TravelService
             return false;
         if (returnHomeOnly && requestedWorld.Equals(home.Name, StringComparison.OrdinalIgnoreCase))
             return true;
+
+        if (DalamudServices.ClientState.IsLoggedIn &&
+            WorldCatalog.CanWorldVisit(WorldCatalog.FindWorld(CurrentWorld), home))
+            return RequestWorld(home.Name, characterName, characterHomeWorld);
 
         ClearNavigation();
         requestedWorld = home.Name;
@@ -594,6 +598,9 @@ internal sealed unsafe class TravelService
         {
             if (DalamudServices.ClientState.IsLoggedIn)
             {
+                if (DalamudServices.ObjectTable.LocalPlayer is null ||
+                    DalamudServices.ObjectTable.LocalPlayer is { IsTargetable: false })
+                    return;
                 if (returnHomeOnly)
                 {
                     if (!logoutRequested)
@@ -606,7 +613,7 @@ internal sealed unsafe class TravelService
                     return;
                 }
                 var current = WorldCatalog.FindWorld(CurrentWorld);
-                if (current is not null && current.DataCenter.Equals(requestedDataCenter, StringComparison.OrdinalIgnoreCase))
+                if (WorldCatalog.CanWorldVisit(current, WorldCatalog.FindWorld(requestedWorld)))
                 {
                     if (worldVisitSubmitted)
                     {
@@ -1698,7 +1705,9 @@ internal sealed unsafe class TravelService
         if (node is null || depth > 40 || !visited.Add((nint)node))
             return false;
 
-        if (node->Type == NodeType.Component)
+        // Raw component node types start at 1000. NodeType.Component (10000)
+        // is the normalized result of GetNodeType(), not the raw Type field.
+        if ((ushort)node->Type >= 1000)
         {
             var componentNode = (AtkComponentNode*)node;
             if (componentNode->Component is not null)
@@ -1707,9 +1716,9 @@ internal sealed unsafe class TravelService
                 {
                     var list = (AtkComponentList*)componentNode->Component;
                     var listLength = Math.Clamp(list->ListLength, 0, 256);
-                    for (var listRow = 0; listRow < listLength; listRow++)
+                    for (var listRow = 0; list->ItemLabels is not null && listRow < listLength; listRow++)
                     {
-                        if (!MenuLabelMatches(list->GetItemLabel(listRow).ToString(), expectedLabel))
+                        if (!MenuLabelMatches(list->ItemLabels[listRow].ToString(), expectedLabel))
                             continue;
                         matchedList = list;
                         matchedRow = listRow;
@@ -1717,7 +1726,7 @@ internal sealed unsafe class TravelService
                     }
 
                     var rendererCount = Math.Clamp(list->AllocatedItemRendererListLength, 0, 128);
-                    for (var rendererIndex = 0; rendererIndex < rendererCount; rendererIndex++)
+                    for (var rendererIndex = 0; list->ItemRendererList is not null && rendererIndex < rendererCount; rendererIndex++)
                     {
                         var renderer = list->ItemRendererList[rendererIndex].AtkComponentListItemRenderer;
                         if (renderer is null)
@@ -1780,7 +1789,7 @@ internal sealed unsafe class TravelService
         if (node->Type == NodeType.Text &&
             MenuLabelMatches(((AtkTextNode*)node)->NodeText.ToString(), expectedLabel))
             return true;
-        if (node->Type == NodeType.Component)
+        if ((ushort)node->Type >= 1000)
         {
             var component = ((AtkComponentNode*)node)->Component;
             if (component is not null && component->UldManager.NodeList is not null)
@@ -1917,35 +1926,169 @@ internal sealed unsafe class TravelService
         if (addon is null)
             return false;
 
-        var rowSource = "visible label";
-        if (!TryFindEnabledExactListRow(addon, requestedWorld, out _, out var destinationRow))
+        var dropdown = FindWorldVisitDataCenterDropdown(addon);
+        var displayedDataCenter = dropdown is not null && dropdown->Checkbox is not null &&
+                                  dropdown->Checkbox->ButtonTextNode is not null
+            ? NormalizeMenuText(dropdown->Checkbox->ButtonTextNode->NodeText.ToString())
+            : string.Empty;
+
+        // WorldTravelSelect uses the established world callback mapping. Its
+        // world list is not a generic AtkComponentList label array: probing its
+        // renderer storage can terminate the game before any click is sent.
+        var current = WorldCatalog.FindWorld(CurrentWorld);
+        var destinationDataCenterDisplayed = dropdown is not null
+            ? MenuLabelMatches(displayedDataCenter, requestedDataCenter)
+            : current is not null &&
+              current.DataCenter.Equals(requestedDataCenter, StringComparison.OrdinalIgnoreCase) &&
+              AddonContainsTextStrict(addon, $"{CurrentWorld} [{requestedDataCenter}]");
+        if (!destinationDataCenterDisplayed)
         {
-            var destination = WorldCatalog.FindWorld(requestedWorld);
-            var displayedWorlds = destination is null
-                ? Array.Empty<WorldDefinition>()
-                : WorldCatalog.Worlds
-                    .Where(world => world.DataCenter.Equals(destination.DataCenter, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-            var destinationIndex = Array.FindIndex(displayedWorlds, world =>
-                world.Name.Equals(requestedWorld, StringComparison.OrdinalIgnoreCase));
-            var expectedCurrentWorldSummary = $"{CurrentWorld} [{requestedDataCenter}]";
-            if (destinationIndex < 0 ||
-                !AddonContainsTextStrict(addon, expectedCurrentWorldSummary))
+            if (dropdown is not null && TryClickWorldVisitDataCenterArrow(addon, dropdown, displayedDataCenter, out var arrowId))
             {
-                TraceThrottled(
-                    "world-visit-destination-row",
-                    $"World Visit destination list is visible, but neither an exact enabled '{requestedWorld}' row nor the expected current-world summary '{expectedCurrentWorldSummary}' could be validated. Addon strings: {DescribeAddonStrings(addon)}.",
-                    TimeSpan.FromSeconds(3));
-                return false;
+                Trace($"Clicked World Visit data-center arrow {arrowId}; displayed={displayedDataCenter}, requested={requestedDataCenter}. Waiting for the displayed world list to change.");
+                nextUiActionUtc = DateTime.UtcNow.AddSeconds(1);
+                return true;
             }
-            destinationRow = destinationIndex + 2;
-            rowSource = "validated compatibility mapping";
+            TraceThrottled("world-visit-data-center-control-wait",
+                $"Waiting for World Visit data-center controls. Displayed={displayedDataCenter}; requested={requestedDataCenter}; dropdown={(dropdown is null ? "missing" : "found")}. No world selection was submitted.",
+                TimeSpan.FromSeconds(3));
+            return false;
         }
 
+        var displayedWorlds = WorldCatalog.Worlds
+            .Where(world => world.DataCenter.Equals(requestedDataCenter, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var destinationIndex = Array.FindIndex(displayedWorlds, world =>
+            world.Name.Equals(requestedWorld, StringComparison.OrdinalIgnoreCase));
+        if (destinationIndex < 0)
+            return false;
+        var destinationRow = destinationIndex + 2;
         FireInts(addon, 0, destinationRow);
-        Trace($"Selected exact {rowSource} World Visit row {destinationRow}: {requestedWorld}.");
+        Trace($"Selected validated World Visit callback row {destinationRow}: {requestedWorld}; displayed data center={displayedDataCenter}.");
         nextUiActionUtc = DateTime.UtcNow.AddMilliseconds(750);
         return true;
+    }
+
+    private unsafe bool TryClickWorldVisitDataCenterArrow(
+        AtkUnitBase* addon, AtkComponentDropDownList* dropdown, string displayedDataCenter, out uint arrowId)
+    {
+        arrowId = 0;
+        var currentRow = -1;
+        var targetRow = -1;
+        for (var row = 0; row < dropdown->List->ListLength; row++)
+        {
+            var label = dropdown->List->GetItemLabel(row).ToString();
+            if (MenuLabelMatches(label, displayedDataCenter)) currentRow = row;
+            if (MenuLabelMatches(label, requestedDataCenter)) targetRow = row;
+        }
+        if (currentRow < 0 || targetRow < 0 || currentRow == targetRow ||
+            dropdown->List->GetItemDisabledState(targetRow))
+            return false;
+        var arrowEvent = FindWorldVisitDataCenterArrowEvent(addon, dropdown->OwnerNode, targetRow > currentRow);
+        if (arrowEvent is null)
+            return false;
+
+        // Use the actual button's registered listener and parameter, just as a
+        // click on an arrow does. A hidden dropdown list-item event does
+        // not perform the addon-level data-center change.
+        var click = *arrowEvent;
+        var data = new AtkEventData();
+        arrowId = click.Node is null ? 0 : click.Node->NodeId;
+        click.Listener->ReceiveEvent(AtkEventType.ButtonClick, (int)click.Param, &click, &data);
+        return true;
+    }
+
+    private static unsafe AtkEvent* FindWorldVisitDataCenterArrowEvent(
+        AtkUnitBase* addon, AtkComponentNode* dropdownNode, bool forward)
+    {
+        if (dropdownNode is null || addon->UldManager.NodeList is null)
+            return null;
+        var scale = MathF.Max(addon->Scale, 0.1f);
+        var rightEdge = dropdownNode->ScreenX + dropdownNode->Width * scale;
+        AtkEvent* arrowEvent = null;
+        AtkResNode* arrowNode = null;
+        var arrowX = forward ? float.MinValue : float.MaxValue;
+        var candidates = new HashSet<nint>();
+        for (var index = 0; index < addon->UldManager.NodeListCount; index++)
+        {
+            var node = addon->UldManager.NodeList[index];
+            if (node is null || (ushort)node->Type < 1000 ||
+                (node->NodeFlags & NodeFlags.Visible) == 0 ||
+                node->ScreenX < rightEdge - 2 * scale || node->ScreenX > rightEdge + 70 * scale ||
+                MathF.Abs(node->ScreenY - dropdownNode->ScreenY) > 12 * scale)
+                continue;
+            var eventsVisited = new HashSet<nint>();
+            for (var entry = node->AtkEventManager.Event;
+                 entry is not null && eventsVisited.Count < 64 && eventsVisited.Add((nint)entry);
+                 entry = entry->NextEvent)
+            {
+                if (entry->State.EventType != AtkEventType.ButtonClick ||
+                    entry->Listener != (AtkEventListener*)addon)
+                    continue;
+                candidates.Add((nint)node);
+                if (forward ? node->ScreenX > arrowX : node->ScreenX < arrowX)
+                {
+                    arrowX = node->ScreenX;
+                    arrowEvent = entry;
+                    arrowNode = node;
+                }
+                break;
+            }
+        }
+        // Require the pair adjacent to the dropdown; never substitute an
+        // unrelated button if the expected World Visit controls are missing.
+        return candidates.Count == 2 && arrowNode is not null &&
+               (arrowNode->NodeFlags & NodeFlags.Enabled) != 0 ? arrowEvent : null;
+    }
+
+    private static unsafe AtkComponentDropDownList* FindWorldVisitDataCenterDropdown(AtkUnitBase* addon)
+    {
+        if (addon->UldManager.NodeList is null)
+            return null;
+        var visited = new HashSet<nint>();
+        for (var index = 0; index < addon->UldManager.NodeListCount; index++)
+        {
+            var result = FindWorldVisitDataCenterDropdown(addon->UldManager.NodeList[index], visited, 0);
+            if (result is not null)
+                return result;
+        }
+        return null;
+    }
+
+    private static unsafe AtkComponentDropDownList* FindWorldVisitDataCenterDropdown(
+        AtkResNode* node, HashSet<nint> visited, int depth)
+    {
+        if (node is null || depth > 40 || !visited.Add((nint)node))
+            return null;
+        if ((ushort)node->Type >= 1000)
+        {
+            var component = ((AtkComponentNode*)node)->Component;
+            if (component is not null)
+            {
+                if (component->GetComponentType() == ComponentType.DropDownList)
+                {
+                    var dropdown = (AtkComponentDropDownList*)component;
+                    if (dropdown->List is not null && dropdown->List->ListLength is > 0 and <= 16)
+                    {
+                        // WorldTravelSelect has one data-center dropdown.
+                        // Identify the control without touching hidden rows.
+                        return dropdown;
+                    }
+                }
+                var manager = component->UldManager;
+                if (manager.NodeList is not null)
+                {
+                    for (var index = 0; index < manager.NodeListCount; index++)
+                    {
+                        var result = FindWorldVisitDataCenterDropdown(manager.NodeList[index], visited, depth + 1);
+                        if (result is not null)
+                            return result;
+                    }
+                }
+            }
+        }
+        var child = FindWorldVisitDataCenterDropdown(node->ChildNode, visited, depth + 1);
+        return child is not null ? child : FindWorldVisitDataCenterDropdown(node->NextSiblingNode, visited, depth);
     }
 
     private unsafe AtkUnitBase* GetReadyAddon(string name)
@@ -2307,7 +2450,7 @@ internal sealed class RunService : IDisposable
         var requiresInitialLogin =
             !DalamudServices.ClientState.IsLoggedIn &&
             (current is null || firstRouteWorld is null ||
-             current.DataCenter.Equals(firstRouteWorld.DataCenter, StringComparison.OrdinalIgnoreCase));
+             WorldCatalog.CanWorldVisit(current, firstRouteWorld));
         travel.Abort();
         state = new PersistedRunState
         {
@@ -2515,6 +2658,11 @@ internal sealed class RunService : IDisposable
         }
         if (!DalamudServices.ClientState.IsLoggedIn || DalamudServices.ObjectTable.LocalPlayer is null)
         {
+            if (DalamudServices.ClientState.IsLoggedIn)
+            {
+                state.Status = "Waiting for world travel and the character to finish loading.";
+                return;
+            }
             var lobbyWorldName = travel.GetLobbyCharacterCurrentWorld(state.CharacterName, state.CharacterHomeWorld);
             var lobbyWorld = WorldCatalog.FindWorld(lobbyWorldName);
             var firstStopWorld = WorldCatalog.FindWorld(stop.World);
@@ -2523,9 +2671,9 @@ internal sealed class RunService : IDisposable
                 lobbyWorld is not null &&
                 firstStopWorld is not null)
             {
-                state.AwaitingInitialLogin = lobbyWorld.DataCenter.Equals(
-                    firstStopWorld.DataCenter,
-                    StringComparison.OrdinalIgnoreCase);
+                state.AwaitingInitialLogin = !state.AwaitingAutomaticDataCenterConnection &&
+                    !travel.AutomaticDataCenterConnectionPending &&
+                    WorldCatalog.CanWorldVisit(lobbyWorld, firstStopWorld);
             }
             state.Status = state.AwaitingDestinationLogin
                 ? $"Waiting for {stop.World} on {stop.DataCenter} to appear before logging in {state.CharacterName}."
@@ -2594,10 +2742,7 @@ internal sealed class RunService : IDisposable
         if (!currentWorld.Equals(stop.World, StringComparison.OrdinalIgnoreCase))
         {
             var targetDefinition = WorldCatalog.FindWorld(stop.World);
-            var sameDataCenter = currentDefinition is not null &&
-                                 targetDefinition is not null &&
-                                 currentDefinition.DataCenter.Equals(targetDefinition.DataCenter, StringComparison.OrdinalIgnoreCase);
-            if (sameDataCenter)
+            if (WorldCatalog.CanWorldVisit(currentDefinition, targetDefinition))
             {
                 var currentCity = travel.GetCurrentCity();
                 if (currentCity is null)
@@ -2670,12 +2815,13 @@ internal sealed class RunService : IDisposable
         var currentDefinition = WorldCatalog.FindWorld(travel.CurrentWorld);
         var targetDefinition = WorldCatalog.FindWorld(stop.World)!;
         var crossDc = currentDefinition is null || !currentDefinition.DataCenter.Equals(targetDefinition.DataCenter, StringComparison.OrdinalIgnoreCase);
-        state!.Phase = crossDc ? RunPhase.TravelingDataCenter : RunPhase.TravelingWorld;
+        var requiresLogout = !WorldCatalog.CanWorldVisit(currentDefinition, targetDefinition);
+        state!.Phase = requiresLogout ? RunPhase.TravelingDataCenter : RunPhase.TravelingWorld;
 
         if (travel.IsTravelBusy)
         {
             state.TravelBusyObserved = true;
-            state.Status = crossDc
+            state.Status = requiresLogout
                 ? $"Changing Data Centers to {targetDefinition.DataCenter}. The tablet will remain available during logout and login."
                 : $"Visiting {stop.World}. Waiting for world travel to finish.";
             return;
@@ -2955,8 +3101,8 @@ internal sealed class RunService : IDisposable
             return false;
 
         // Let the normal world request choose the correct transport while the
-        // character is logged in. It uses World Visit within the current data
-        // center and only enters the logout flow for a real data-center change.
+        // character is logged in. It uses World Visit within the current region
+        // and the lobby flow when crossing regions (including Materia).
         if (DalamudServices.ClientState.IsLoggedIn && DalamudServices.ObjectTable.LocalPlayer is not null)
         {
             activeState.PostRunLoginPrepared = false;
@@ -2968,7 +3114,9 @@ internal sealed class RunService : IDisposable
         var homeWorld = WorldCatalog.FindWorld(activeState.CharacterHomeWorld);
 
         if (lobbyWorld is not null &&
-            lobbyWorld.DataCenter.Equals(destinationDefinition.DataCenter, StringComparison.OrdinalIgnoreCase))
+            !activeState.AwaitingAutomaticDataCenterConnection &&
+            !travel.AutomaticDataCenterConnectionPending &&
+            WorldCatalog.CanWorldVisit(lobbyWorld, destinationDefinition))
         {
             if (!activeState.PostRunLoginPrepared)
             {

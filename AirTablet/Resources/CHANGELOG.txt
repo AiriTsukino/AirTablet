@@ -7,6 +7,12 @@
 #
 # Entries are shown newest-first in Settings > What's New.
 
+[2026-11-10] ShoutRunner v1.1.0.2
+- Added support for regional data-center travel through the World Visit dropdown without logging out.
+- Preserved logout travel to and from Materia.
+- Updated route startup, resume, and post-run returns to use regional World Visit.
+- Please Report any bugs on discord ^-^
+
 [2026-10-17] ShiftKeeper v1.1.0.1
 - Added sort filters and column sorting to shift keeper staff roster.
 

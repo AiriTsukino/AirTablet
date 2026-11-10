@@ -188,6 +188,9 @@ internal static class WorldCatalog
     public static WorldDefinition? FindWorld(string? name) =>
         Worlds.FirstOrDefault(world => world.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    public static bool CanWorldVisit(WorldDefinition? current, WorldDefinition? destination) =>
+        current is not null && destination is not null && current.Region == destination.Region;
+
     private static IReadOnlyList<WorldDefinition> BuildWorlds()
     {
         var worlds = new List<WorldDefinition>();
