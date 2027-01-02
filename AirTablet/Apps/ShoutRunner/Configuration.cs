@@ -101,6 +101,7 @@ internal sealed class VenueProfile
     public HashSet<string> Worlds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public bool WorldDefaultsInitialized { get; set; }
     public bool DeveloperMode { get; set; }
+    public CityTarget? PostRunCity { get; set; }
     public PostRunDestination PostRunDestination { get; set; } = PostRunDestination.StartingWorld;
     public string ChosenPostRunWorld { get; set; } = string.Empty;
     public bool ReturnHomeAfterRun { get; set; }
@@ -227,6 +228,7 @@ internal sealed class PersistedRunState
     public string CharacterName { get; set; } = string.Empty;
     public string CharacterHomeWorld { get; set; } = string.Empty;
     public string StartingWorld { get; set; } = string.Empty;
+    public CityTarget? PostRunCity { get; set; }
     public PostRunDestination PostRunDestination { get; set; } = PostRunDestination.StartingWorld;
     public string PostRunWorld { get; set; } = string.Empty;
     public bool PostRunLoginPrepared { get; set; }

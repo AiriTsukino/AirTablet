@@ -8,7 +8,7 @@ namespace AirTablet.UI;
 
 internal sealed class TabletWindow
 {
-    private const string ReleaseVersion = "1.1.0.15";
+    private const string ReleaseVersion = "1.1.0.16";
     private const double ScreenTransitionSeconds = 0.20;
     private const double StartupAnimationSeconds = 4.0;
     private const string DiscordInviteUrl = "https://discord.com/invite/HqyDz3SRbG";
@@ -17,7 +17,9 @@ internal sealed class TabletWindow
     private const float HomeGestureAreaHeight = 16f;
     private const float SmallTabletScale = 0.96f;
     private const float LargeTabletScale = 1.44f;
-    private const float AppContentScale = 1.00f;
+    private static readonly bool TabletScalingEnabled = true;
+    private float AppContentScale { get; set; } = 1f;
+    private float FullScale => LargeTabletScale * AppContentScale;
 
     private enum Screen
     {
@@ -243,6 +245,8 @@ internal sealed class TabletWindow
     public void Draw(bool allowDuringTravel = false)
     {
         ProcessAppForegroundRequest();
+        if (TabletScalingEnabled)
+            UpdateTabletScale();
         if (recoveryRequested &&
             DalamudServices.ClientState.IsLoggedIn &&
             DalamudServices.ObjectTable.LocalPlayer is not null)
@@ -255,13 +259,17 @@ internal sealed class TabletWindow
               DalamudServices.ObjectTable.LocalPlayer is null)))
             return;
 
+        if (screen == Screen.Module && appHost.DrawWorldEditor(activeModuleId))
+            return;
+
         var drawingMinimized = config.Minimized;
         var palette = ThemePalette.Resolve(config.Theme);
         TabletAppTheme.RememberTheme(palette);
         uiScale = drawingMinimized
             ? SmallTabletScale
-            : LargeTabletScale;
-        var fontScale = drawingMinimized ? SmallTabletScale : AppContentScale;
+            : FullScale;
+        var fontScale = drawingMinimized ? SmallTabletScale : 1f;
+        using var fonts = new TabletFontScope(drawingMinimized ? 1f : AppContentScale);
         PushShellStyle();
         try
         {
@@ -381,7 +389,7 @@ internal sealed class TabletWindow
         var screenMax = screenMin + DisplaySize * uiScale;
         var bodyMax = screenMax + BezelPadding * uiScale;
         var draw = ImGui.GetWindowDrawList();
-        TabletAppTheme.SetTabletScreenBounds(screenMin, screenMax);
+        TabletAppTheme.SetTabletScreenBounds(screenMin, screenMax, config.ShowAirTabOsTooltips);
 
         draw.AddRectFilled(
             bodyMin + S(new Vector2(3, 4)),
@@ -414,7 +422,7 @@ internal sealed class TabletWindow
             ImGui.PushStyleColor(ImGuiCol.ChildBg, new Vector4(0, 0, 0, 0));
                 if (ImGui.BeginChild("##tablet-screen", screenMax - screenMin, false, ImGuiWindowFlags.NoScrollbar))
                 {
-                    ImGui.SetWindowFontScale(AppContentScale);
+                    ImGui.SetWindowFontScale(1f);
                     DrawStatusBar();
                     ImGui.SetCursorPosY(S(StatusBarHeight));
                     if (ImGui.BeginChild(
@@ -423,7 +431,7 @@ internal sealed class TabletWindow
                             false,
                             ImGuiWindowFlags.NoScrollbar))
                     {
-                        ImGui.SetWindowFontScale(AppContentScale);
+                        ImGui.SetWindowFontScale(1f);
                         UpdateScreenTransition();
                         var contentDisabled = tutorialStep != TutorialStep.None ||
                                               ControlCenterVisible;
@@ -580,7 +588,7 @@ internal sealed class TabletWindow
 
     private Vector2 CalculateCollapsedMiniPosition()
     {
-        var fullSize = FullOuterSize * LargeTabletScale;
+        var fullSize = FullOuterSize * FullScale;
         var miniSize = MiniOuterSize * SmallTabletScale;
         var remaining = Vector2.Max(Vector2.Zero, fullSize - miniSize);
         var offset = config.MiniCollapseCorner switch
@@ -599,7 +607,7 @@ internal sealed class TabletWindow
         var minimized = config.Minimized;
         var tabletSize = minimized
             ? MiniOuterSize * SmallTabletScale
-            : FullOuterSize * LargeTabletScale;
+            : FullOuterSize * FullScale;
         var centeredPosition =
             viewport.Pos +
             Vector2.Max(Vector2.Zero, (viewport.Size - tabletSize) * 0.5f);
@@ -2075,7 +2083,9 @@ internal sealed class TabletWindow
 
     private void DrawHome(ThemePalette palette)
     {
-        var entries = OrderedApps();
+        var entries = OrderedApps()
+            .Where(app => !appHost.IsAvailable(app.Id) || appHost.IsEnabled(app.Id))
+            .ToList();
         const int columns = 5;
         var horizontalMargin = S(42f);
         var firstRowY = S(28f);
@@ -2121,8 +2131,7 @@ internal sealed class TabletWindow
         var end = start + new Vector2(width, height);
         var draw = ImGui.GetWindowDrawList();
         var bundled = appHost.IsAvailable(app.Id);
-        var enabled = appHost.IsEnabled(app.Id);
-        var failed = bundled && enabled && !appHost.IsRunning(app.Id);
+        var failed = bundled && !appHost.IsRunning(app.Id);
         var hovered = !ControlCenterVisible && ImGui.IsMouseHoveringRect(start, end);
         var isBeingDragged = draggedAppId.Equals(app.Id, StringComparison.OrdinalIgnoreCase);
         var isDropTarget =
@@ -2174,18 +2183,7 @@ internal sealed class TabletWindow
         if (isBeingDragged)
             draw.AddRectFilled(iconMin, iconMax, ImGui.GetColorU32(new Vector4(0.02f, 0.02f, 0.03f, 0.58f)), S(18f));
 
-        if (bundled && !enabled)
-        {
-            draw.AddRectFilled(iconMin, iconMax, ImGui.GetColorU32(new Vector4(0.02f, 0.02f, 0.025f, 0.52f)), S(18f));
-            var crossColor = ImGui.GetColorU32(new Vector4(0.98f, 0.20f, 0.24f, 1f));
-            draw.AddLine(iconMin + S(new Vector2(13, 13)), iconMax - S(new Vector2(13, 13)), crossColor, S(5f));
-            draw.AddLine(
-                new Vector2(iconMax.X - S(13f), iconMin.Y + S(13f)),
-                new Vector2(iconMin.X + S(13f), iconMax.Y - S(13f)),
-                crossColor,
-                S(5f));
-        }
-        else if (failed)
+        if (failed)
         {
             draw.AddRectFilled(
                 iconMin,
@@ -2212,7 +2210,7 @@ internal sealed class TabletWindow
             start.Y + baseIconSize + S(10f),
             start.X,
             end.X,
-            bundled && (!enabled || failed)
+            failed
                 ? new Vector4(0.66f, 0.67f, 0.71f, 1f)
                 : new Vector4(0.95f, 0.96f, 1f, 1f));
 
@@ -2229,15 +2227,13 @@ internal sealed class TabletWindow
             }
             else if (failed)
                 ShowNotice($"{app.Name} did not start. Open Settings > Apps and tap Retry.");
-            else if (bundled && enabled)
+            else if (bundled)
             {
                 activeModuleId = app.Id;
                 BeginOpening(Screen.Module);
             }
-            else if (!bundled)
-                ShowNotice($"{app.Name} is listed in the hub but is not included in this AirTablet build.");
             else
-                ShowNotice($"{app.Name} is disabled. Enable it in Settings > Apps.");
+                ShowNotice($"{app.Name} is listed in the hub but is not included in this AirTablet build.");
         }
 
         if (string.IsNullOrWhiteSpace(draggedAppId))
@@ -2245,9 +2241,7 @@ internal sealed class TabletWindow
                 ? $"{app.Name} is not included in this build."
                 : failed
                     ? $"{app.Name} failed to start. Retry it in Settings > Apps."
-                    : enabled
-                    ? $"Open {app.Name}. Drag to rearrange."
-                    : $"{app.Name} is disabled. Drag to rearrange.");
+                    : $"Open {app.Name}. Drag to rearrange.");
         ImGui.PopID();
     }
 
@@ -2573,7 +2567,7 @@ internal sealed class TabletWindow
             TabletAppTheme.Push();
             try
             {
-                ImGui.SetWindowFontScale(contentScale);
+                ImGui.SetWindowFontScale(contentScale / AppContentScale);
                 if (appHost.CanNavigateBack(activeModuleId))
                     DrawAppBackChevron(palette);
 
@@ -2608,15 +2602,15 @@ internal sealed class TabletWindow
             return;
         }
 
-        ImGui.SetWindowFontScale(contentScale);
+        ImGui.SetWindowFontScale(contentScale / AppContentScale);
         TabletAppTheme.Begin(palette, contentScale);
         TabletAppTheme.Push();
         try
         {
             var headerStart = ImGui.GetCursorScreenPos();
-            ImGui.SetWindowFontScale(contentScale * 1.30f);
+            ImGui.SetWindowFontScale(contentScale / AppContentScale * 1.30f);
             ImGui.TextColored(palette.AccentHover, "AirTablet Wiki");
-            ImGui.SetWindowFontScale(contentScale);
+            ImGui.SetWindowFontScale(contentScale / AppContentScale);
             ImGui.TextColored(
                 new Vector4(0.62f, 0.64f, 0.72f, 1f),
                 "Quick starts, complete option references, and troubleshooting.");
@@ -2792,9 +2786,9 @@ internal sealed class TabletWindow
     private void DrawWikiArticle(WikiArticle article, ThemePalette palette, float contentScale, string[] searchTerms)
     {
         var matchOrdinal = 0;
-        ImGui.SetWindowFontScale(contentScale * 1.42f);
+        ImGui.SetWindowFontScale(contentScale / AppContentScale * 1.42f);
         DrawWikiText(article.Title, palette.AccentHover, palette, searchTerms, ref matchOrdinal);
-        ImGui.SetWindowFontScale(contentScale);
+        ImGui.SetWindowFontScale(contentScale / AppContentScale);
         DrawWikiText(article.Summary, new Vector4(0.66f, 0.68f, 0.76f, 1f), palette, searchTerms, ref matchOrdinal);
         ImGui.Dummy(new Vector2(0f, C(8f)));
         ImGui.Separator();
@@ -2806,9 +2800,9 @@ internal sealed class TabletWindow
             {
                 case WikiBlockKind.Heading:
                     ImGui.Dummy(new Vector2(0f, C(7f)));
-                    ImGui.SetWindowFontScale(contentScale * 1.22f);
+                    ImGui.SetWindowFontScale(contentScale / AppContentScale * 1.22f);
                     DrawWikiText(block.Text, palette.AccentHover, palette, searchTerms, ref matchOrdinal);
-                    ImGui.SetWindowFontScale(contentScale);
+                    ImGui.SetWindowFontScale(contentScale / AppContentScale);
                     ImGui.Dummy(new Vector2(0f, C(3f)));
                     break;
                 case WikiBlockKind.Subheading:
@@ -3045,7 +3039,7 @@ internal sealed class TabletWindow
             out var contentScale);
         if (visible)
         {
-            ImGui.SetWindowFontScale(contentScale);
+            ImGui.SetWindowFontScale(contentScale / AppContentScale);
             TabletAppTheme.Begin(palette, contentScale);
             TabletAppTheme.Push();
             try
@@ -3093,7 +3087,7 @@ internal sealed class TabletWindow
             return;
         }
 
-        ImGui.SetWindowFontScale(contentScale);
+        ImGui.SetWindowFontScale(contentScale / AppContentScale);
         TabletAppTheme.Begin(palette, contentScale);
         TabletAppTheme.Push();
         try
@@ -3418,7 +3412,7 @@ internal sealed class TabletWindow
             EndAnimatedAppViewport();
             return;
         }
-        ImGui.SetWindowFontScale(contentScale);
+        ImGui.SetWindowFontScale(contentScale / AppContentScale);
         TabletAppTheme.Begin(palette, contentScale);
         TabletAppTheme.Push();
         try
@@ -3464,9 +3458,9 @@ internal sealed class TabletWindow
                     false,
                     ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
             {
-                ImGui.SetWindowFontScale(contentScale * 1.22f);
+                ImGui.SetWindowFontScale(contentScale / AppContentScale * 1.22f);
                 ImGui.TextUnformatted(GetSettingsPageTitle(settingsPage));
-                ImGui.SetWindowFontScale(contentScale);
+                ImGui.SetWindowFontScale(contentScale / AppContentScale);
                 ImGui.TextColored(
                     new Vector4(0.62f, 0.64f, 0.72f, 1f),
                     GetSettingsPageDescription(settingsPage));
@@ -3728,7 +3722,7 @@ internal sealed class TabletWindow
             _ => string.Empty,
         };
 
-    private static void DrawSettingsGroupLabel(string label)
+    private void DrawSettingsGroupLabel(string label)
     {
         ImGui.TextColored(
             new Vector4(0.58f, 0.60f, 0.68f, 1f),
@@ -3736,7 +3730,7 @@ internal sealed class TabletWindow
         ImGui.Dummy(new Vector2(0, C(3f)));
     }
 
-    private static bool BeginSettingsGroup(
+    private bool BeginSettingsGroup(
         string id,
         float height,
         ThemePalette palette,
@@ -3769,13 +3763,13 @@ internal sealed class TabletWindow
         return visible;
     }
 
-    private static void EndSettingsGroup(float spacing = 8f)
+    private void EndSettingsGroup(float spacing = 8f)
     {
         ImGui.EndChild();
         ImGui.Dummy(new Vector2(0, C(spacing)));
     }
 
-    private static bool DrawSettingsToggleRow(
+    private bool DrawSettingsToggleRow(
         string id,
         string label,
         ref bool value,
@@ -4136,7 +4130,7 @@ internal sealed class TabletWindow
             ImGui.GetStyle().WindowPadding.Y * 2f +
             ImGui.GetStyle().ChildBorderSize * 2f +
             C(4f);
-        if (BeginSettingsGroup(
+        if (BeginSettingsGroupPixels(
                 "##settings-app-list",
                 groupHeight,
                 palette))
@@ -4150,7 +4144,7 @@ internal sealed class TabletWindow
         EndSettingsGroup();
         ImGui.TextColored(
             new Vector4(0.58f, 0.60f, 0.68f, 1f),
-            "Disabled apps stay on the Home screen with a red X.");
+            "Disabled apps are hidden from the Home screen.");
     }
 
     private void DrawAppToggleRow(
@@ -4339,8 +4333,79 @@ internal sealed class TabletWindow
         }
     }
 
+    // Keep the scale fixed for the whole frame, including nested app windows.
+    private void UpdateTabletScale()
+    {
+        var viewport = ImGui.GetMainViewport();
+        var requested = Math.Clamp(config.TabletScalePercent, 80, 120) / 100f;
+        var fit = viewport.WorkSize / (FullOuterSize * LargeTabletScale);
+        if (viewport.WorkSize.X <= 0 || viewport.WorkSize.Y <= 0)
+            return;
+        var scale = Math.Clamp(Math.Min(fit.X, fit.Y), 0.65f, requested);
+        if (scale == AppContentScale)
+            return;
+
+        AppContentScale = scale;
+        var room = Vector2.Max(Vector2.Zero, viewport.WorkSize - FullOuterSize * FullScale);
+        config.Position = Vector2.Clamp(config.Position, viewport.WorkPos, viewport.WorkPos + room);
+        forceNextWindowPosition = true;
+    }
+
+    private void DrawTabletScaleSettings()
+    {
+        DrawSettingsGroupLabel("Tablet scale");
+        var percent = Math.Clamp(config.TabletScalePercent, 80, 120);
+        var resetWidth = ImGui.CalcTextSize("Reset").X + 2 * ImGui.GetStyle().FramePadding.X;
+        ImGui.SetNextItemWidth(-resetWidth - ImGui.GetStyle().ItemSpacing.X);
+        var changed = ImGui.SliderInt("##tablet-scale", ref percent, 80, 120, "%d%%", ImGuiSliderFlags.AlwaysClamp);
+        ImGui.SameLine();
+        if (ImGui.Button("Reset##tablet-scale"))
+        {
+            percent = 100;
+            changed = true;
+        }
+        if (changed)
+        {
+            config.TabletScalePercent = percent;
+            save();
+        }
+        if (AppContentScale < percent / 100f - 0.001f)
+            ImGui.TextWrapped($"Using {AppContentScale:P0} to fit the game window.");
+        ImGui.Dummy(new Vector2(0, C(8f)));
+    }
+
+    // ImGui 1.88 child windows do not inherit SetWindowFontScale.
+    // Refresh the font base size on entry and restore it before leaving the tablet.
+    private readonly struct TabletFontScope : IDisposable
+    {
+        private readonly float original;
+        private readonly bool active;
+
+        public TabletFontScope(float scale)
+        {
+            var io = ImGui.GetIO();
+            original = io.FontGlobalScale;
+            active = scale != 1f;
+            if (active)
+            {
+                io.FontGlobalScale = original * scale;
+                ImGui.PushFont(ImGui.GetFont());
+            }
+        }
+
+        public void Dispose()
+        {
+            if (!active)
+                return;
+            ImGui.GetIO().FontGlobalScale = original;
+            ImGui.PopFont();
+        }
+    }
+
     private void DrawAppearanceSettings(ThemePalette palette)
     {
+        if (TabletScalingEnabled)
+            DrawTabletScaleSettings();
         DrawSettingsGroupLabel("Theme colour");
         if (BeginSettingsGroup(
                 "##appearance-theme-group",
@@ -4504,7 +4569,7 @@ internal sealed class TabletWindow
             var items = releases[releaseIndex];
             var release = items[0];
             var cardHeight = CalculateChangelogReleaseHeight(items);
-            if (BeginSettingsGroup(
+            if (BeginSettingsGroupPixels(
                     $"##change-{releaseIndex}-{release.Date:yyyyMMdd}-{release.Version}",
                     cardHeight,
                     palette))
@@ -4532,7 +4597,7 @@ internal sealed class TabletWindow
         }
     }
 
-    private static float CalculateChangelogReleaseHeight(
+    private float CalculateChangelogReleaseHeight(
         IReadOnlyList<ChangelogItem> items)
     {
         var style = ImGui.GetStyle();
@@ -4808,7 +4873,7 @@ internal sealed class TabletWindow
         EndSettingsGroup();
     }
 
-    private static void DrawSupporterPill(
+    private void DrawSupporterPill(
         string name,
         int index,
         float pillWidth,
@@ -5653,19 +5718,7 @@ internal sealed class TabletWindow
 
     private void DrawTooltip(string text)
     {
-        if (!config.ShowAirTabOsTooltips || !ImGui.IsItemHovered())
-            return;
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, C(new Vector2(12, 10)));
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, C(8f));
-        ImGui.PushStyleColor(ImGuiCol.PopupBg, new Vector4(0.105f, 0.110f, 0.125f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.Border, new Vector4(0.32f, 0.33f, 0.38f, 1f));
-        ImGui.BeginTooltip();
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + C(260f));
-        ImGui.TextUnformatted(text);
-        ImGui.PopTextWrapPos();
-        ImGui.EndTooltip();
-        ImGui.PopStyleColor(2);
-        ImGui.PopStyleVar(2);
+        if (config.ShowAirTabOsTooltips) TabletAppTheme.Tooltip(text,AppContentScale);
     }
 
     private void PushShellStyle()
@@ -5693,8 +5746,8 @@ internal sealed class TabletWindow
 
     private Vector2 S(Vector2 value) => value * uiScale;
 
-    private static float C(float value) => value * AppContentScale;
+    private float C(float value) => value * AppContentScale;
 
-    private static Vector2 C(Vector2 value) => value * AppContentScale;
+    private Vector2 C(Vector2 value) => value * AppContentScale;
 
 }

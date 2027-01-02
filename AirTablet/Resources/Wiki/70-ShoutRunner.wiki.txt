@@ -8,7 +8,7 @@
 - Select or create a venue profile.
 - Add message blocks in the exact top-to-bottom order they should be sent.
 - Select one or more city states and worlds for the route.
-- Review Travel & retries, including ticket handling and optional return-home travel.
+- Open Settings > Travel & retries. Review ticket handling, After the run and Final city.
 - Return to Main, confirm the calculated stop count, and choose Start Run.
 
 > warning: Test a new profile with /echo message blocks first. ShoutRunner sends every configured block at every selected city stop, so verify text, channels, route size, and pacing before using public channels.
@@ -40,7 +40,7 @@ The Main screen calculates the total number of stops before a run starts. During
 ## Retry timing
 Initial retry delay controls the first wait after a failed travel request. Additional seconds per attempt increases later waits. Maximum travel attempts limits primary attempts before optional alternate gateway worlds are tried.
 ## General reaction time
-General reaction time adds a configurable pause between ShoutRunner travel and interface actions. Set it from 0 seconds for no additional delay to 10 seconds for slower pacing.
+General reaction time adds a configurable pause between ShoutRunner travel and interface actions. Set it from 0 to 10 seconds. When approaching a main Aetheryte, your character stops as soon as it reaches interaction range and waits out any remaining delay before interacting.
 ## Alternate gateway worlds
 When enabled, ShoutRunner can try other worlds on the destination Data Center after the selected destination exhausts its primary attempts. If no gateway works, that unavailable route scope is skipped and the run continues.
 ## Aetheryte tickets
@@ -49,14 +49,26 @@ Choose whether ShoutRunner accepts a visible Aetheryte ticket confirmation or ca
 Register frequently used destinations as Favoured Destinations for a 50% teleport discount. FFXIV supports three favoured destinations normally, or four when the companion app is installed and signed in.
 
 Accounts with a One-Time Password (OTP/2FA) can also register one Security Token Free Destination. Teleports to that destination cost no gil. Interact with an Aetheryte and use its registration options to configure favoured and free destinations before a long run.
-## Post-run destination 
-- Starting World: return to the world where the run began.
-- Home World: return to the character's home world.
-- Chosen World: travel to the selected world after the route.
+# After the run
+Open Settings > Travel & retries before starting a run. These choices are saved per venue profile and work for both single and automatic runs.
+
+## Choose a world
+- Starting World returns you to the world where this run began.
+- Home World returns you to your character's home world.
+- Chosen World opens a picker for a specific destination.
+- Stay on current world leaves you on the world where the route ends.
+
+## Choose a final city
+Leave Final city on Route's final city to finish without an extra city teleport. To idle in a particular city, choose Limsa Lominsa, Gridania or Ul'dah. ShoutRunner handles the world first, then checks your city. It skips the teleport if you are already there. The final city adds no advertising stop or message.
+
+> tip: To idle in Limsa after every run, choose Home World and Limsa Lominsa. If you prefer to stay on the last world visited, choose Stay on current world instead.
+
+The final teleport uses General reaction time. World travel, loading, casting and ticket prompts can take longer. ShoutRunner waits for a teleport in progress before retrying.
+
+## Automatic runs
+Enable Automatically start another run to repeat the same profile. Set Time between runs from 20 to 180 minutes. Choose 1 to 20 total runs or enable Run indefinitely. Stop cancels the sequence.
 
 # Pausing, stopping, and recovery
-Auto mode supports a time between runs of 20 to 180 minutes.
-
 - Pause preserves the route and records total paused time for the final report.
 - Resume continues from the saved stop.
 - Stop requires confirmation and clears the active route.
@@ -69,6 +81,8 @@ The receipt shows character, duration, local time zone, date, start time, comple
 # Troubleshooting
 ## Aetheryte interaction does not begin
 Confirm you are in a supported main city-state territory, allow the area to finish loading, and move within walking range of the main Aetheryte before resuming.
+## The final city does not change
+Check Final city on the profile used for the run. Route's final city skips the extra teleport. If a city is selected, check for a ticket prompt and wait for world travel to finish. Open Settings > Debug to review the final teleport attempts before reporting a problem.
 ## A world transfer does not complete
 Open Travel diagnostics, copy the log, and check which game window or travel state is waiting. Confirm that World Visit and Data Center Travel are currently available for the character.
 ## No worlds are selected

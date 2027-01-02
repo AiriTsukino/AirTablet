@@ -2,7 +2,7 @@
   {
     "id": "AutoGreet",
     "name": "AutoGreet",
-    "version": "1.1.0.1",
+    "version": "1.1.0.2",
     "tagline": "Welcome and track venue guests",
     "iconUrl": "Resources/Apps/AutoGreet/AGLogo.png"
   },
@@ -51,7 +51,7 @@
   {
     "id": "ShoutRunner",
     "name": "ShoutRunner",
-    "version": "1.1.0.2",
+    "version": "1.1.0.3",
     "tagline": "Automated venue shout routes",
     "iconUrl": "Resources/Apps/ShoutRunner/SRLogo.png"
   },
@@ -68,6 +68,13 @@
     "version": "1.1.0.1",
     "tagline": "Verified multi-trade gil payouts",
     "iconUrl": "Resources/Apps/PrizeTrader/PTLogo.png"
+  },
+  {
+    "id": "VenueStudio",
+    "name": "VenueStudio",
+    "version": "1.1.0.0",
+    "tagline": "Build and share venue stage layouts",
+    "iconUrl": "Resources/Apps/VenueStudio/VSLogo.png"
   },
   {
     "id": "WardrobeManager",

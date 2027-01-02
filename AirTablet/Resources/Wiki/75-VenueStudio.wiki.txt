@@ -1,0 +1,90 @@
+@id venuestudio
+@title VenueStudio
+@summary Build a stage from minion mods, schedule option changes, position it in the world and share it with staff.
+@category Bundled Apps
+@order 75
+
+# Set up your first stage
+You need Penumbra, an active character collection and a minion you can summon. VenueStudio supports compatible PMP and TTMP2 replacements for Plush Cushion and Wanderer's Campfire. Bring your own placeables.
+
+- Enter your venue on the world where you want the stage to appear. Open Placeables and select Import PMP / TTMP2.
+- Check the minion selector after the first import. Choose the minion you plan to summon.
+- Leave Lock to world and Auto-align enabled. Stand near the stage, face the desired direction and select Pin at my feet once.
+- Select a piece, choose its package options and use Edit in world to position it. Repeat for the other pieces.
+- Select Save layout to keep your editable design. Choose Generate & install in Penumbra to apply it to your current collection.
+- Summon the selected minion nearby. Give it a moment to settle while VenueStudio aligns the stage. Turn off World preview to see just the installed mod.
+
+> tip: After editing, use Save layout and Update applied mod. Saving stores your design. Updating changes what Penumbra displays and what you can export.
+
+# Place and adjust items
+## World editor
+Click a piece or select it from the list. The preview shows geometry or simple bounds. Check materials and animated effects on the summoned minion.
+- Move by dragging a piece across the floor or pulling an axis arrow. Y controls height.
+- Rotate by dragging a colored ring.
+- Scale by pulling an axis box. Drag the center upward to enlarge the piece uniformly.
+- Right-click during a drag to cancel it. Undo restores the previous drag. Select Done to return to the tablet.
+
+## Whole stage
+Check Whole stage in the world editor to move everything together. Rotation and scale use the center of the pieces. All scale handles resize the group uniformly to preserve proportions and spacing. Select an individual piece again to leave group mode.
+
+For precise adjustments, open Whole stage · numeric controls. Enter the move, rotation and scale, then select Apply to all pieces. The venue pin stays fixed. If a piece reaches a position or size limit, try a smaller adjustment.
+
+## Update an imported placeable
+Select the piece in Placeables, choose Update PMP and open the newer PMP or TTMP2. You can close the tablet while VenueStudio prepares the package. The selected copy keeps its position, rotation and scale. Other copies and saved layouts keep their original package.
+
+VenueStudio matches settings and scheduled changes by group and option name. Check the defaults for new or renamed options. If a scheduled choice is missing, the update stops so you can edit or remove that entry first. Choose Save layout and Update applied mod to keep and publish the change.
+
+## Package options and effects
+Select a piece to see its original options. Use the search field in long lists, or Restore defaults to reset that piece. Duplicate copies a piece and its settings.
+
+Each layout holds up to 50 pieces. Complex models and large option sets may reach resource limits sooner.
+
+> warning: Only one piece per layout can contain effects. FX marks these pieces, including packages with effects switched off. If the badges turn red, remove the extra FX pieces before generating or updating. For example, use either a skybox or fog machines on the same minion.
+
+# Save layouts and return to a venue
+Start with Layout 1. Use Rename to name it after your venue. Add layout saves current changes and opens a blank layout. Use the picker to switch layouts. Reload opens the saved version. Load last applied opens the stage you installed most recently.
+
+Remove layout asks for confirmation. It leaves the installed stage and imported packages in place. Removing the last layout gives you a blank Layout 1.
+
+## Keep a fixed position
+Lock to world stores the position and facing. Auto-align adjusts the installed stage when the minion appears or moves. With VenueStudio enabled, the stage pauses outside the saved world and territory. Housing also checks the ward, house and room where available. Return to the same venue to resume.
+
+- To relocate a stage deliberately, use Pin at my feet at the new location, then save and update.
+- If a layout has a saved position but no venue link, enter the intended venue and choose Link this venue and keep position. Save and update before leaving.
+- To have the preview follow the minion, clear Lock to world. Fixed placement and layout sharing require world lock.
+- Disable stage turns off the managed mod. Cancel automatic return stops a paused stage from resuming.
+
+> tip: Updating reuses the tablet-managed mod for your current Penumbra collection. Save separate layouts if you want to switch between designs later.
+
+# Schedule package changes
+Open Scheduler to set daily changes for the layout selected in Placeables. The clock uses your computer's local time.
+- Choose the placeable, setting and selection. For a multi-select setting, check every option you want enabled at that time.
+- Enter a 24-hour time such as 21:30 and choose Add entry. Repeat for each change. For example, switch a sign at 21:30 and switch it back at 22:00.
+- Use the checkbox beside a time to pause an entry. Edit changes its time or selection. Remove deletes it from the editable layout.
+- Choose Save and apply to install the layout with its schedule. Save layout alone keeps a draft. Apply again after editing or pausing entries.
+
+VenueStudio runs the installed schedule while enabled at the linked venue, even with the tablet closed. Each entry runs during its scheduled minute. Missed entries are skipped. Changes at the same time share a Penumbra self redraw followed by a refresh of the summoned stage minion. The schedule stays on this computer and is not included in the shared PMP.
+
+## Auto-refresh minion
+Open Settings at the top right of VenueStudio and turn on Auto-refresh minion, then summon the stage minion. This setting works with managed stages and active shared layouts. If you walk away and the minion disappears, VenueStudio waits briefly and requests the same minion once. Summon it manually to restart tracking if the request fails.
+
+Turn off auto-refresh before dismissing a minion from a distance. Switching to a different minion stops tracking. Keep Auto-align enabled for a world-locked stage to return to its saved position.
+
+# Share a stage with staff
+## Prepare the files
+- Apply the world-locked stage with the colors, shapes and effects you want staff to start with.
+- Open Shared layouts and choose Export layout + PMP. Pick a new filename.
+- Send the matching .pmp and .venue.json together. Only share assets you have permission to redistribute.
+
+The PMP uses the last applied selections as defaults. Staff can change supported options in Penumbra. When several pieces need the same model slot, some shape choices are fixed at export.
+
+## Install a shared layout
+- Enter the venue and disable your own managed stage if one is active.
+- Install the supplied PMP in Penumbra and enable it for your character.
+- In Shared layouts, choose Import layout and open the matching .venue.json. Check Active shared layout and the minion shown below it.
+- Summon that minion nearby. Keep VenueStudio enabled and the shared layout selected for automatic positioning.
+
+Use Check installed PMP to refresh the connection between the selected layout and its matching mod. To stop, choose Stop shared alignment and disable the shared PMP in Penumbra.
+
+## Other export choices
+Export stage PMP creates a standalone mod with placement fixed to the minion position and facing used for the export. It cannot follow venue changes by itself. Export selected PMP saves one piece with its original targets and options.

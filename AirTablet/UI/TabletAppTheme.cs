@@ -67,8 +67,11 @@ internal static class TabletAppTheme
     public static void RememberTheme(ThemePalette activePalette)
         => lastPalette = activePalette;
 
-    public static void SetTabletScreenBounds(Vector2 min, Vector2 max)
+    private static bool showTooltips = true;
+
+    public static void SetTabletScreenBounds(Vector2 min, Vector2 max, bool tooltips)
     {
+        showTooltips = tooltips;
         tabletScreenMin = min;
         tabletScreenMax = max;
     }
@@ -388,6 +391,69 @@ internal static class TabletAppTheme
     public static float Px(float value) => value * Scale;
 
     public static Vector2 Px(Vector2 value) => value * Scale;
+
+    public static void Tooltip(string text, float? shellScale = null)
+    {
+        var contained = !shellScale.HasValue;
+        if ((contained && !showTooltips) || string.IsNullOrWhiteSpace(text) ||
+            !ImGui.IsItemHovered(contained ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None)) return;
+
+        var scale = shellScale ?? Scale;
+        var padding = new Vector2(12,10) * scale;
+        var wrap = 260 * scale;
+        var fontSize = ImGui.GetFontSize();
+        if (contained)
+        {
+            var viewport = ImGui.GetWindowViewport();
+            var inset = new Vector2(10 * scale);
+            var min = Vector2.Max(tabletScreenMin,viewport.Pos) + inset;
+            var max = Vector2.Min(tabletScreenMax,viewport.Pos + viewport.Size) - inset;
+            var available = max - min - 2 * padding;
+            if (available.X < fontSize * 2 || available.Y < fontSize) return;
+            wrap = Math.Min(wrap,available.X);
+            var measured = ImGui.CalcTextSize(text,false,wrap);
+            // Package descriptions can be arbitrarily long. Use more width first.
+            if (measured.Y > available.Y)
+            {
+                wrap = available.X;
+                measured = ImGui.CalcTextSize(text,false,wrap);
+                if (measured.Y > available.Y)
+                {
+                    int low = 0, high = text.Length;
+                    while (low + 1 < high)
+                    {
+                        var mid = (low + high) / 2;
+                        if (ImGui.CalcTextSize(text[..mid] + "…",false,wrap).Y <= available.Y) low = mid;
+                        else high = mid;
+                    }
+                    if (low > 0 && char.IsHighSurrogate(text[low-1])) low--;
+                    text = text[..low].TrimEnd() + "…";
+                    measured = ImGui.CalcTextSize(text,false,wrap);
+                }
+            }
+            var size = Vector2.Min(max-min,measured + 2 * padding + new Vector2(2));
+            var mouse = ImGui.GetMousePos();
+            var gap = new Vector2(14,20) * scale;
+            var pos = mouse + gap;
+            if (pos.X + size.X > max.X) pos.X = mouse.X - gap.X - size.X;
+            if (pos.Y + size.Y > max.Y) pos.Y = mouse.Y - gap.Y - size.Y;
+            ImGui.SetNextWindowViewport(viewport.ID);
+            TabletPopupLayout.Prepare(size,min,max,pos,false);
+        }
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,padding);
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding,8 * scale);
+        ImGui.PushStyleColor(ImGuiCol.PopupBg,TooltipBackground);
+        ImGui.PushStyleColor(ImGuiCol.Border,new Vector4(.32f,.33f,.38f,1));
+        ImGui.BeginTooltip();
+        if (contained) ImGui.SetWindowFontScale(fontSize / ImGui.GetFontSize());
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wrap);
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        if (contained) ImGui.SetWindowFontScale(1);
+        ImGui.EndTooltip();
+        ImGui.PopStyleColor(2);
+        ImGui.PopStyleVar(2);
+    }
 
     public static void PrepareContainedPopup(Vector2 preferredSize, Vector2? preferredPosition = null, bool autoHeight = false)
     {

@@ -878,7 +878,7 @@ internal sealed class MainView
 
             AirTablet.UI.TabletSeparator.Draw();
             var postRunDestination = (int)Profile.PostRunDestination;
-            var postRunLabels = new[] { "Starting World", "Home World", "Chosen World", "Don't Travel" };
+            var postRunLabels = new[] { "Starting World", "Home World", "Chosen World", "Stay on current world" };
             ImGui.SetNextItemWidth(TabletAppTheme.Px(240f));
             if (ImGui.Combo("After the run", ref postRunDestination, postRunLabels, postRunLabels.Length))
             {
@@ -888,6 +888,16 @@ internal sealed class MainView
 
             if (Profile.PostRunDestination == PostRunDestination.ChosenWorld)
                 DrawPostRunWorldPicker();
+
+            var cities = WorldCatalog.Cities;
+            var cityLabels = cities.Select(city => city.Name).Prepend("Route's final city").ToArray();
+            var cityIndex = cities.ToList().FindIndex(city => city.Id == Profile.PostRunCity) + 1;
+            ImGui.SetNextItemWidth(TabletAppTheme.Px(240f));
+            if (ImGui.Combo("Final city", ref cityIndex, cityLabels, cityLabels.Length))
+            {
+                Profile.PostRunCity = cityIndex == 0 ? null : cities[cityIndex - 1].Id;
+                persistence.SaveProfile(Profile);
+            }
 
             var ticketAction = (int)Profile.TicketAction;
             var ticketLabels = new[] { "Use Aetheryte ticket", "Cancel ticket and pay gil" };

@@ -266,7 +266,10 @@ internal sealed unsafe class TravelService
     private bool dataCenterArrivalAcknowledged;
     private bool dataCenterSelectionChosen;
     private bool worldSelectionChosen;
+    private const float InteractionRange = 4.75f;
     private bool aetheryteApproachActive;
+    private nint approachTarget;
+    private DateTime nextFacingUtc;
     private bool cityZoneTeleportPending;
     private bool titleStartSelected;
     private bool characterLoginSelected;
@@ -319,6 +322,8 @@ internal sealed unsafe class TravelService
             catch { return false; }
         }
     }
+
+    public int ReactionDelaySeconds => generalReactionDelaySeconds;
 
     public void SetGeneralReactionDelaySeconds(int seconds) =>
         generalReactionDelaySeconds = Math.Clamp(seconds, 0, 10);
@@ -590,7 +595,7 @@ internal sealed unsafe class TravelService
             ClearNavigation();
             return;
         }
-        if (DateTime.UtcNow < nextUiActionUtc)
+        if (aetheryteApproachActive || DateTime.UtcNow < nextUiActionUtc)
             return;
 
         var actionCycleUtc = DateTime.UtcNow;
@@ -731,7 +736,7 @@ internal sealed unsafe class TravelService
         }
     }
 
-    public unsafe bool RequestCity(CityTarget city)
+    public unsafe bool RequestCity(CityTarget city, bool allowCommandFallback = true)
     {
         if (!cityAetherytes.TryGetValue(city, out var id) || id == 0)
             return false;
@@ -744,6 +749,9 @@ internal sealed unsafe class TravelService
                 Trace($"City teleport request accepted for {city} using Aetheryte {id}.");
                 return true;
             }
+
+            if (!allowCommandFallback)
+                return false;
 
             var destination = WorldCatalog.Cities.First(item => item.Id == city).AetheryteNames[0];
             var commandAccepted = SendShellCommand($"/teleport \"{destination}\"");
@@ -832,7 +840,7 @@ internal sealed unsafe class TravelService
         var interactionDistance = MathF.Max(
             0f,
             centerDistance - MathF.Max(0f, aetheryte.HitboxRadius) - MathF.Max(0f, localPlayer.HitboxRadius));
-        if (interactionDistance <= 4.75f)
+        if (interactionDistance <= InteractionRange)
         {
             StopAetheryteApproach();
             // The object identity, targetability, and interaction distance were
@@ -842,25 +850,52 @@ internal sealed unsafe class TravelService
             targetSystem->InteractWithObject(aetheryteObject, false);
             Trace($"Interacted directly with the validated object-table {currentCity.Name} Aetheryte at {interactionDistance:0.0} yalms from its hitbox ({centerDistance:0.0} center distance) without the camera line-of-sight gate; waiting for its menu.");
             nextUiActionUtc = DateTime.UtcNow.AddSeconds(1);
+            ApplyReactionDelayFloor(DateTime.UtcNow);
             return true;
         }
 
-        if (aetheryteApproachActive)
-        {
-            nextUiActionUtc = DateTime.UtcNow.AddMilliseconds(250);
-            return true;
-        }
-
-        // /lockon rejects targets outside the camera view even when Dalamud has
-        // assigned the correct object-table target. Face the known world-space
-        // position directly, then let automove advance while this method keeps
-        // correcting the heading until the Aetheryte is in interaction range.
-        if (!SendShellCommand("/automove"))
+        if (!SendShellCommand("/automove on"))
             return false;
+        approachTarget = aetheryte.Address;
         aetheryteApproachActive = true;
         Trace($"Hard-targeted and faced the object-table {currentCity.Name} Aetheryte; walking from {interactionDistance:0.0} yalms outside its hitbox ({centerDistance:0.0} center distance) without camera-dependent lock-on.");
-        nextUiActionUtc = DateTime.UtcNow.AddMilliseconds(250);
+        var started = DateTime.UtcNow;
+        nextFacingUtc = started.AddMilliseconds(250);
+        nextUiActionUtc = nextFacingUtc;
+        ApplyReactionDelayFloor(started);
         return true;
+    }
+
+    // Movement is continuous. Only starting the walk and interacting are timed UI actions.
+    public void TickAetheryteApproach()
+    {
+        if (!aetheryteApproachActive)
+            return;
+
+        var player = DalamudServices.ObjectTable.LocalPlayer;
+        var target = DalamudServices.TargetManager.Target;
+        if (player is not { IsTargetable: true } || target is not { IsTargetable: true } ||
+            target.Address != approachTarget || target.ObjectKind != ObjectKind.Aetheryte)
+        {
+            StopAetheryteApproach();
+            return;
+        }
+
+        var distance = Vector3.Distance(player.Position, target.Position)
+            - MathF.Max(0f, target.HitboxRadius) - MathF.Max(0f, player.HitboxRadius);
+        if (distance <= InteractionRange)
+        {
+            StopAetheryteApproach();
+            Trace($"Stopped in Aetheryte range at {distance:0.0} yalms.");
+            return;
+        }
+
+        if (DateTime.UtcNow >= nextFacingUtc)
+        {
+            if (!TryFaceObject(player.Address, player.Position, target.Position))
+                StopAetheryteApproach();
+            nextFacingUtc = DateTime.UtcNow.AddMilliseconds(250);
+        }
     }
 
     private static unsafe bool TryFaceObject(nint localPlayerAddress, Vector3 playerPosition, Vector3 targetPosition)
@@ -879,8 +914,9 @@ internal sealed unsafe class TravelService
     {
         if (!aetheryteApproachActive)
             return;
-        SendShellCommand("/automove");
+        SendShellCommand("/automove off");
         aetheryteApproachActive = false;
+        approachTarget = 0;
     }
 
     private void AdvanceDataCenterTravelMenus()
@@ -2461,6 +2497,7 @@ internal sealed class RunService : IDisposable
             StartingWorld = currentWorldName,
             PostRunDestination = profile.PostRunDestination,
             PostRunWorld = postRunWorld,
+            PostRunCity = profile.PostRunCity,
             ProfileName = profile.Name,
             Phase = DalamudServices.ClientState.IsLoggedIn
                 ? RunPhase.Preparing
@@ -2514,9 +2551,11 @@ internal sealed class RunService : IDisposable
         var stop = CurrentStop;
         if (stop is null)
         {
+            state.Phase = state.PausedPhase is RunPhase.TravelingCity or RunPhase.WaitingForArrival
+                ? state.PausedPhase : RunPhase.Preparing;
             state.PausedPhase = RunPhase.Idle;
-            state.Phase = RunPhase.Preparing;
-            state.NextActionUtc = DateTime.UtcNow;
+            if (state.Phase != RunPhase.WaitingForArrival)
+                state.NextActionUtc = DateTime.UtcNow;
             state.Status = "Resuming route completion.";
             travel.RecordRunDiagnostic("Resumed after the final route stop; reconciling completion.");
             foregroundRequested = true;
@@ -2624,6 +2663,7 @@ internal sealed class RunService : IDisposable
             if (savedProfile is not null)
                 profile = savedProfile;
         }
+        travel.TickAetheryteApproach();
         travel.SetGeneralReactionDelaySeconds(profile.GeneralReactionDelaySeconds);
         if (state.Phase == RunPhase.WaitingForRestart)
         {
@@ -2631,7 +2671,11 @@ internal sealed class RunService : IDisposable
             return;
         }
         if (travel.HandleAetheryteTicketPopup(profile.TicketAction))
+        {
+            if (state.StopIndex >= state.Route.Count && state.Phase == RunPhase.WaitingForArrival)
+                ObserveFinalTeleport();
             return;
+        }
         if (state.Phase == RunPhase.ReturningHome)
         {
             HandleReturnHome();
@@ -2639,6 +2683,38 @@ internal sealed class RunService : IDisposable
         }
         if (state.StopIndex >= state.Route.Count)
         {
+            if (state.Phase is RunPhase.TravelingCity or RunPhase.WaitingForArrival &&
+                state.PostRunCity is { } city && Enum.IsDefined(city))
+            {
+                var player = DalamudServices.ObjectTable.LocalPlayer;
+                if (travel.IsCityTeleportBusy || player is { IsCasting: true } ||
+                    DalamudServices.Condition[ConditionFlag.Casting] ||
+                    DalamudServices.Condition[ConditionFlag.Casting87])
+                {
+                    if (state.Phase == RunPhase.WaitingForArrival)
+                        ObserveFinalTeleport();
+                    return;
+                }
+                if (!DalamudServices.ClientState.IsLoggedIn || player is not { IsTargetable: true } ||
+                    string.IsNullOrWhiteSpace(travel.CurrentTerritoryName))
+                {
+                    if (state.Phase == RunPhase.WaitingForArrival)
+                        ObserveFinalTeleport();
+                    state.Status = "Waiting for the character to finish loading before the final teleport.";
+                    return;
+                }
+
+                if (travel.GetCurrentCity()?.Id == city)
+                {
+                    if (state.TravelRequestUtc != default)
+                        state.TeleportGilSpent += travel.GetCityTeleportCost(city);
+                    travel.RecordRunDiagnostic($"Final city reached: {city}.");
+                    FinalizeCompletion();
+                }
+                else
+                    HandleFinalTeleport(profile, city);
+                return;
+            }
             Complete();
             return;
         }
@@ -2890,6 +2966,61 @@ internal sealed class RunService : IDisposable
         Save();
     }
 
+    private void ObserveFinalTeleport()
+    {
+        var run = state!;
+        // The cast, map transition and territory update are not contiguous. Require
+        // sustained inactivity before treating a started teleport as interrupted.
+        var quietUntil = DateTime.UtcNow.AddSeconds(4);
+        if (run.NextActionUtc < quietUntil)
+            run.NextActionUtc = quietUntil;
+        run.Status = "Final teleport in progress.";
+        if (run.TravelBusyObserved) return;
+        run.TravelBusyObserved = true;
+        travel.RecordRunDiagnostic("Final teleport underway. Waiting for arrival.");
+        Save();
+    }
+
+    private void HandleFinalTeleport(VenueProfile profile, CityTarget city)
+    {
+        var run = state!;
+        var name = WorldCatalog.Cities.First(c => c.Id == city).Name;
+        var now = DateTime.UtcNow;
+        if (travel.IsTravelBusy || DalamudServices.Condition[ConditionFlag.Occupied] ||
+            DalamudServices.Condition[ConditionFlag.OccupiedInEvent])
+        {
+            run.Status = $"Waiting for world travel to clear before teleporting to {name}.";
+            return;
+        }
+        if (now < run.NextActionUtc)
+        {
+            run.Status = run.TravelBusyObserved ? $"Waiting for arrival in {name}."
+                : run.Phase == RunPhase.WaitingForArrival
+                ? $"Waiting for the teleport to {name} to start."
+                : $"Preparing final teleport to {name} in {Math.Ceiling((run.NextActionUtc - now).TotalSeconds):0}s.";
+            return;
+        }
+
+        // A native success only queues the request. After a World Visit it can be
+        // dropped without a cast. Never stack the route timeout and retry backoff.
+        if (run.TravelAttempt >= profile.MaximumTravelAttempts)
+        {
+            FinalizeCompletion($"Final teleport to {name} failed.");
+            return;
+        }
+        run.TravelAttempt++;
+        // Do not send a second /teleport command if the native API rejects a busy request.
+        var accepted = travel.RequestCity(city, allowCommandFallback: false);
+        run.Phase = accepted ? RunPhase.WaitingForArrival : RunPhase.TravelingCity;
+        run.TravelRequestUtc = accepted ? now : default;
+        run.TravelBusyObserved = false;
+        // Even with zero reaction time allow the game to acknowledge the request.
+        run.NextActionUtc = now.AddSeconds(Math.Max(accepted ? 2 : 0.5, travel.ReactionDelaySeconds));
+        run.Status = accepted ? $"Teleporting to {name}." : $"Teleport to {name} could not start.";
+        travel.RecordRunDiagnostic($"Final teleport {run.TravelAttempt}/{profile.MaximumTravelAttempts} to {name}: queued={accepted}.");
+        Save();
+    }
+
     private void HandleCityTravel(VenueProfile profile, RouteStop stop)
     {
         if (state!.Phase == RunPhase.WaitingForArrival && state.TravelRequestUtc != default)
@@ -2993,6 +3124,12 @@ internal sealed class RunService : IDisposable
         var delay = profile.InitialRetryDelaySeconds +
                     Math.Max(0, state!.TravelAttempt - 1) * profile.RetryDelayIncreaseSeconds;
         state.NextActionUtc = DateTime.UtcNow.AddSeconds(delay);
+        if (state.StopIndex >= state.Route.Count && state.TravelAttempt >= profile.MaximumTravelAttempts)
+        {
+            state.NextActionUtc = DateTime.UtcNow;
+            state.Status = reason;
+            return;
+        }
         state.Status = state.TravelAttempt >= profile.MaximumTravelAttempts && profile.TryAlternateDataCenterWorlds
             ? $"{reason} Primary attempts are exhausted; trying the next alternate data-center gateway once in {delay} seconds."
             : $"{reason} Retrying in {delay} seconds (attempt {state.TravelAttempt + 1} of {profile.MaximumTravelAttempts}).";
@@ -3066,7 +3203,23 @@ internal sealed class RunService : IDisposable
             Save();
             return;
         }
-        FinalizeCompletion();
+        BeginPostRunCity();
+    }
+
+    private void BeginPostRunCity()
+    {
+        if (state!.PostRunCity is not { } city || !Enum.IsDefined(city))
+        {
+            FinalizeCompletion();
+            return;
+        }
+
+        ResetTravelAttempt();
+        state.Phase = RunPhase.TravelingCity;
+        state.NextActionUtc = DateTime.UtcNow.AddSeconds(travel.ReactionDelaySeconds);
+        state.Status = $"Checking final city: {WorldCatalog.Cities.First(c => c.Id == city).Name}.";
+        travel.RecordRunDiagnostic($"{state.Status} Reaction delay: {travel.ReactionDelaySeconds}s.");
+        Save();
     }
 
     private void HandleReturnHome()
@@ -3075,7 +3228,7 @@ internal sealed class RunService : IDisposable
         if (travel.CurrentWorld.Equals(destination, StringComparison.OrdinalIgnoreCase))
         {
             travel.Abort();
-            FinalizeCompletion();
+            BeginPostRunCity();
             return;
         }
 
@@ -3157,7 +3310,7 @@ internal sealed class RunService : IDisposable
         return true;
     }
 
-    private void FinalizeCompletion()
+    private void FinalizeCompletion(string? warning = null)
     {
         state!.AutoModeCompletedRuns++;
         state.CompletedUtc = DateTime.UtcNow;
@@ -3168,6 +3321,8 @@ internal sealed class RunService : IDisposable
         var completionStatus = skipped == 0
             ? $"Run complete. Sent the configured message sequence at all {state.Route.Count:N0} route stops."
             : $"Run complete with {state.Route.Count - skipped:N0} successful stop(s) and {skipped:N0} skipped stop(s).";
+        if (warning is not null)
+            completionStatus += " " + warning;
         var shouldRepeat = state.AutoModeEnabled &&
                            (state.AutoModeInfinite || state.AutoModeCompletedRuns < state.AutoModeRunLimit);
         if (shouldRepeat)

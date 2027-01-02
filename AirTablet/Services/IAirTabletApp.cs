@@ -10,6 +10,9 @@ internal interface IAirTabletApp : IDisposable
 
     void Draw();
 
+    // Return true while a world editor temporarily replaces the tablet.
+    bool DrawWorldEditor() => false;
+
     void Tick()
     {
     }

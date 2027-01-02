@@ -68,6 +68,8 @@ public sealed class DetectionService : IDisposable
     {
         CurrentTerritoryType = DalamudServices.ClientState.TerritoryType;
         LastScanUtc = DateTimeOffset.UtcNow;
+        var hasLocation = TryGetCurrentPlotLock(out var location);
+        CurrentPlotLockStatus = hasLocation ? location.DisplayText : "Unavailable";
 
         if (config.ActiveVenueDisabled && !config.MonitorWhenNoVenueSelected)
         {
@@ -85,9 +87,7 @@ public sealed class DetectionService : IDisposable
         var activeRegions = GetActiveRegionsForCurrentTerritory().ToList();
         var useCustomRegions = activeRegions.Count > 0;
         var venue = GetActiveVenue();
-        UpdateCurrentPlotLockStatus();
-
-        if (venue is not null && venue.PlotLock.Enabled && !IsCurrentPlotAllowed(venue))
+        if (venue is not null && venue.PlotLock.Enabled && (!hasLocation || !venue.PlotLock.Matches(location)))
         {
             config.ActiveVenueDisabled = true;
             CurrentPlayerObjectCount = 0;
@@ -397,21 +397,6 @@ public sealed class DetectionService : IDisposable
         return persistence.Venues.FirstOrDefault(v => v.Id == config.ActiveVenueId);
     }
 
-
-    private bool IsCurrentPlotAllowed(VenueProfile venue)
-    {
-        if (!venue.PlotLock.Enabled)
-            return true;
-
-        return HousingDetector.TryGetCurrentLocation(out var current) && venue.PlotLock.Matches(current);
-    }
-
-    private void UpdateCurrentPlotLockStatus()
-    {
-        CurrentPlotLockStatus = HousingDetector.TryGetCurrentLocation(out var current)
-            ? current.DisplayText
-            : "Unavailable";
-    }
 
     private Dictionary<Guid, HashSet<string>> CreateRoutePresenceSets(VenueProfile? venue)
     {
@@ -821,7 +806,7 @@ internal static class HousingDetector
     {
         location = new VenuePlotLock
         {
-            World = GetLocalWorldName(),
+            World = GetCurrentWorldName(),
             TerritoryType = DalamudServices.ClientState.TerritoryType,
             OriginalHouseTerritoryType = 0,
             HousingDistrict = string.Empty,
@@ -831,6 +816,8 @@ internal static class HousingDetector
             Room = -1,
             Division = -1,
         };
+
+        if (string.IsNullOrWhiteSpace(location.World)) return false;
 
         try
         {
@@ -928,12 +915,17 @@ internal static class HousingDetector
         return HousingLocationFormatter.GetKnownHousingDistrictFromTerritory(currentTerritoryType);
     }
 
-    private static string GetLocalWorldName()
+    private static string GetCurrentWorldName()
     {
         try
         {
-            var local = DalamudServices.ObjectTable.LocalPlayer;
-            return local?.HomeWorld.Value.Name.ToString() ?? string.Empty;
+            if (!DalamudServices.ClientState.IsLoggedIn) return string.Empty;
+            // The plot belongs to the visited world. HomeWorld identifies visitors only.
+            var world = DalamudServices.ObjectTable.LocalPlayer?.CurrentWorld.Value.Name.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(world)) return world;
+            return DalamudServices.PlayerState.IsLoaded
+                ? DalamudServices.PlayerState.CurrentWorld.Value.Name.ToString().Trim()
+                : string.Empty;
         }
         catch
         {

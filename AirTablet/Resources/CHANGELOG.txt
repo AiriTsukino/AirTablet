@@ -7,6 +7,36 @@
 #
 # Entries are shown newest-first in Settings > What's New.
 
+[2027-01-01] AirTabOS v1.1.0.16
+- New App [VenueStudio] Lets you place and combine minion replacers into a larger layout live in game.
+- Added tablet scaling from 80% to 120% in Settings > Appearance.
+- Disabled apps now disappear from Home. Remaining apps fill the gaps in their saved order.
+- Updated the AirTabOS guide.
+
+[2027-01-01] AutoGreet v1.1.0.2
+- Fixed plot capture, Current location and safety checks using your home world while visiting another world.
+- Current location now refreshes even when no venue is active.
+- If a saved plot lists the wrong world, visit the venue and select Capture current plot again.
+
+[2027-01-01] ShoutRunner v1.1.0.3
+- Choose a final city separately from your post-run world. Leave it on Route's final city to keep the previous behavior.
+- Characters now stop within Aetheryte range before waiting out the reaction delay.
+- Reduced delays before the final teleport and prevented repeat requests while teleporting.
+- Updated the ShoutRunner guide.
+
+[2027-01-01] VenueStudio v1.1.0.0
+- Stage loading and minion alignment run in the background. Penumbra reloads and minion redraws run on separate frames.
+- Imports, package updates and stage generation now prepare files in the background to reduce in-game pauses.
+- Update a placeable from a new PMP or TTMP2 while keeping placement, scale, matching settings and scheduled changes.
+- Schedule daily package option changes by local time. Changes at the same time share a self redraw and minion refresh.
+- Enable Auto-refresh minion to resummon your stage minion when it disappears after you walk away.
+- Build and save venue layouts with up to 50 placeables from supported PMP and TTMP2 minion mods.
+- Move, rotate and scale individual pieces or the whole stage in the world preview.
+- Lock stages to a venue and automatically realign them when the minion moves or is summoned.
+- Generate and update one managed Penumbra mod per collection. Export a layout and matching PMP with your applied settings for staff.
+- FX badges identify effect-bearing pieces. A red warning blocks generation when multiple pieces contain effects.
+- Added the VenueStudio guide to the tablet wiki.
+
 [2026-11-10] ShoutRunner v1.1.0.2
 - Added support for regional data-center travel through the World Visit dropdown without logging out.
 - Preserved logout travel to and from Materia.

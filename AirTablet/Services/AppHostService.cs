@@ -24,6 +24,7 @@ internal sealed class AppHostService : IDisposable
         new("ShoutRunner", typeof(ShoutRunner.Configuration), () => new ShoutRunner.AirTabletModule(), false),
         new("PartyRefresh", typeof(PartyRefresh.Configuration), () => new PartyRefresh.AirTabletModule(), false),
         new("PrizeTrader", typeof(PrizeTrader.Configuration), () => new PrizeTrader.AirTabletModule(), false),
+        new("VenueStudio", typeof(VenueStudio.Configuration), () => new VenueStudio.AirTabletModule(), false),
         new("WardrobeManager", typeof(WardrobeManager.Configuration), () => new WardrobeManager.AirTabletModule(), false),
     ];
 
@@ -191,6 +192,17 @@ internal sealed class AppHostService : IDisposable
         }
 
         return false;
+    }
+
+    public bool DrawWorldEditor(string id)
+    {
+        if (!running.TryGetValue(id, out var app)) return false;
+        try { return app.DrawWorldEditor(); }
+        catch (Exception ex)
+        {
+            DalamudServices.Log.Error(ex, "AirTablet app {App} failed in the world editor.", id);
+            return false;
+        }
     }
 
     public bool Draw(string id)

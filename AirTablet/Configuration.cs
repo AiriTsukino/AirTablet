@@ -22,6 +22,7 @@ public sealed class Configuration : IPluginConfiguration
     public Vector2 MiniPosition { get; set; } = new(120, 120);
     public bool MiniPositionInitialized { get; set; }
     public string Theme { get; set; } = "Purple";
+    public int TabletScalePercent { get; set; } = 100;
     public string TabletSize { get; set; } = "Large";
     public string WallpaperPath { get; set; } = string.Empty;
     public float WallpaperOpacity { get; set; } = 0.55f;

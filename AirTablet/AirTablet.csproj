@@ -8,7 +8,7 @@
     <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <AssemblyName>AirTablet</AssemblyName>
     <RootNamespace>AirTablet</RootNamespace>
-    <Version>1.1.0.15</Version>
+    <Version>1.1.0.16</Version>
     <Description>A modern tablet OS for Airi's bundled venue apps.</Description>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -46,6 +46,7 @@
     <Content Include="Apps\ShoutRunner\Resources\Uldah.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Apps\ShoutRunner\Uldah.png" />
     <Content Include="Apps\PartyRefresh\Resources\PRLogo.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Apps\PartyRefresh\PRLogo.png" />
     <Content Include="Apps\PrizeTrader\Resources\PTLogo.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Apps\PrizeTrader\PTLogo.png" />
+    <Content Include="Apps\VenueStudio\Resources\VSLogo.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Apps\VenueStudio\VSLogo.png" />
     <Content Include="Apps\WardrobeManager\Resources\WMLogo.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Apps\WardrobeManager\WMLogo.png" />
     <Content Include="Resources\Dock\Discord.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Dock\Discord.png" />
     <Content Include="Resources\Dock\KoFi.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" TargetPath="Resources\Dock\KoFi.png" />
